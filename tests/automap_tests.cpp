@@ -497,3 +497,40 @@ TEST_CASE("Automap apply with a bad regex changes nothing", "[automap]")
     REQUIRE(f.part().getGroup(0)->getZones().size() == 4);
     REQUIRE(f.part().getGroup(0)->getZone(0)->mapping.rootKey == 60);
 }
+
+TEST_CASE("Automap dropped samples land in a new group and come back", "[automap]")
+{
+    ApplyFixture f;
+    f.th.editor->lastAutomapSources.reset();
+
+    f.send(cmsg::LoadSamplesForAutomap(
+        {{f.sample("Kick.wav", "Kit_C2_rr1"), f.sample("Hat.wav", "Kit_C2_rr2")}, 0}));
+
+    REQUIRE(f.part().getGroups().size() == 2);
+    auto *g = f.group("Auto-Map");
+    REQUIRE(g);
+    REQUIRE(g->getZones().size() == 2);
+    // the earlier group is left alone
+    REQUIRE(f.part().getGroup(0)->getZones().size() == 4);
+
+    REQUIRE(f.th.editor->lastAutomapSources.has_value());
+    const auto &s = *f.th.editor->lastAutomapSources;
+    REQUIRE(s.size() == 2);
+    REQUIRE(s[0].address.group == 1);
+    REQUIRE(s[0].sampleName == "Kit_C2_rr1");
+    REQUIRE(s[1].sampleName == "Kit_C2_rr2");
+
+    SECTION("a second drop gets its own group")
+    {
+        f.send(cmsg::LoadSamplesForAutomap({{f.sample("Beep.wav", "Kit_D2_rr1")}, 0}));
+        REQUIRE(f.part().getGroups().size() == 3);
+        REQUIRE(f.group("Auto-Map (2)"));
+    }
+    SECTION("files that are not single samples are skipped")
+    {
+        f.th.editor->lastAutomapSources.reset();
+        f.send(cmsg::LoadSamplesForAutomap({{(f.dir / "nope.txt").u8string()}, 0}));
+        REQUIRE(f.part().getGroups().size() == 2);
+        REQUIRE(!f.th.editor->lastAutomapSources.has_value());
+    }
+}

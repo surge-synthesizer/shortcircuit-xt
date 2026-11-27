@@ -55,6 +55,19 @@ using applyAutomapPayload_t =
     std::pair<std::vector<selection::SelectionManager::ZoneAddress>, engine::automap::Config>;
 CLIENT_TO_SERIAL(ApplyAutomap, c2s_apply_automap, applyAutomapPayload_t,
                  engine.applyAutomap(payload.first, payload.second));
+
+// sample paths and the part they load into
+using loadSamplesForAutomapPayload_t = std::pair<std::vector<std::string>, int16_t>;
+inline void doLoadSamplesForAutomap(const loadSamplesForAutomapPayload_t &payload,
+                                    engine::Engine &engine)
+{
+    std::vector<fs::path> paths;
+    for (const auto &s : payload.first)
+        paths.push_back(fs::path(fs::u8path(s)));
+    engine.loadSamplesForAutomap(paths, payload.second);
+}
+CLIENT_TO_SERIAL(LoadSamplesForAutomap, c2s_load_samples_for_automap,
+                 loadSamplesForAutomapPayload_t, doLoadSamplesForAutomap(payload, engine));
 } // namespace scxt::messaging::client
 
 #endif // SCXT_SRC_SCXT_CORE_MESSAGING_CLIENT_AUTOMAP_MESSAGES_H

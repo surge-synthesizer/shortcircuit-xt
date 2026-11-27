@@ -69,6 +69,31 @@ struct GlyphToggleButton : sst::jucegui::components::ToggleButton
     void paint(juce::Graphics &g) override;
 };
 
+// samples dropped here open in auto-map
+struct AutomapDropButton : sst::jucegui::components::TextPushButton,
+                           juce::FileDragAndDropTarget,
+                           juce::DragAndDropTarget
+{
+    std::function<void(const std::vector<std::string> &)> onSamplesDropped{nullptr};
+    bool dragOver{false};
+
+    static bool allSingleSamples(const juce::StringArray &files);
+    static std::vector<std::string> pathsFrom(const SourceDetails &sd);
+
+    bool isInterestedInFileDrag(const juce::StringArray &files) override;
+    void fileDragEnter(const juce::StringArray &, int, int) override;
+    void fileDragExit(const juce::StringArray &) override;
+    void filesDropped(const juce::StringArray &files, int, int) override;
+
+    bool isInterestedInDragSource(const SourceDetails &sd) override;
+    void itemDragEnter(const SourceDetails &) override;
+    void itemDragExit(const SourceDetails &) override;
+    void itemDropped(const SourceDetails &sd) override;
+
+    void setDragOver(bool d);
+    void paint(juce::Graphics &g) override;
+};
+
 struct MappingZoneHeader : HasEditor, juce::Component
 {
     template <typename T>
@@ -76,7 +101,8 @@ struct MappingZoneHeader : HasEditor, juce::Component
 
     MappingDisplay *display{nullptr};
 
-    std::unique_ptr<sst::jucegui::components::TextPushButton> autoMap, fixOverlap, fadeOverlap;
+    std::unique_ptr<AutomapDropButton> autoMap;
+    std::unique_ptr<sst::jucegui::components::TextPushButton> fixOverlap, fadeOverlap;
     // the engine owns these states; the bools mirror its last word
     bool midiSelectOn{false}, keyLearnOn{false}, velLearnOn{false}, zoneSoloOn{false};
     std::unique_ptr<toggle_t<GlyphToggleButton>> midiButton, midiLRButton, midiUDButton;

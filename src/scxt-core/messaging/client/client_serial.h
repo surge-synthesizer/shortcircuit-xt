@@ -254,6 +254,7 @@ enum ClientToSerializationMessagesIds
     c2s_set_zone_solo,
     c2s_request_automap_sources,
     c2s_apply_automap,
+    c2s_load_samples_for_automap,
 
     c2s_harness_sync,
 

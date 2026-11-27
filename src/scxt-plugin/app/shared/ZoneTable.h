@@ -35,6 +35,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "app/HasEditor.h"
+#include "sst/jucegui/style/StyleAndSettingsConsumer.h"
 #include "selection/selection_manager.h"
 
 namespace scxt::ui::app::shared
@@ -52,7 +53,10 @@ struct ZoneTableRow
         variantsChanged{false};
 };
 
-struct ZoneTable : juce::Component, HasEditor, juce::TableListBoxModel
+struct ZoneTable : juce::Component,
+                   HasEditor,
+                   juce::TableListBoxModel,
+                   sst::jucegui::style::StyleConsumer
 {
     enum Column
     {
@@ -78,6 +82,8 @@ struct ZoneTable : juce::Component, HasEditor, juce::TableListBoxModel
     void resized() override;
     void paint(juce::Graphics &g) override;
     void onThemeChanged();
+    void onStyleChanged() override { onThemeChanged(); }
+    void parentHierarchyChanged() override;
 
     int getNumRows() override;
     void paintRowBackground(juce::Graphics &, int row, int w, int h, bool selected) override;

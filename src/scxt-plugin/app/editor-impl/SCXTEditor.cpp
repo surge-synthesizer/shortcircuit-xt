@@ -754,6 +754,14 @@ void SCXTEditor::requestAutomap()
     sendToSerialization(messaging::client::RequestAutomapSources(addrs));
 }
 
+void SCXTEditor::requestAutomapForSamples(const std::vector<std::string> &paths)
+{
+    if (paths.empty())
+        return;
+    automapRequested = true;
+    sendToSerialization(messaging::client::LoadSamplesForAutomap({paths, selectedPart}));
+}
+
 void SCXTEditor::onAutomapSources(const std::vector<engine::automap::Source> &s)
 {
     if (!automapRequested)

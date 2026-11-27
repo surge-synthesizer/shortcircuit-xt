@@ -30,6 +30,8 @@
 #include "group.h"
 #include "zone.h"
 #include "automap.h"
+#include "browser/browser.h"
+#include "messaging/client/automap_messages.h"
 #include "json/engine_traits.h"
 #include "json/stream.h"
 #include <tao/json/to_string.hpp>
@@ -942,6 +944,59 @@ void Engine::applyAutomap(const std::vector<ZoneAddress> &zones, const automap::
         }
         e.getMessageController()->restartAudioThreadFromSerial();
     });
+}
+
+void Engine::loadSamplesForAutomap(const std::vector<fs::path> &paths, int16_t part)
+{
+    assert(messageController->threadingChecker.isSerialThread());
+    if (part < 0 || part >= numParts)
+        return;
+
+    std::vector<std::unique_ptr<Zone>> zones;
+    for (const auto &p : paths)
+    {
+        if (!browser::Browser::isLoadableSingleSample(p))
+            continue;
+        auto sid = sampleManager->loadSampleByPath(p);
+        if (!sid.has_value())
+        {
+            RAISE_ERROR_CONT(*messageController, "Unable to load Sample",
+                             "Sample load failed:\n\n" + p.u8string());
+            continue;
+        }
+        auto z = std::make_unique<Zone>(*sid);
+        z->attachToSample(*sampleManager, 0, Zone::ALL);
+        zones.push_back(std::move(z));
+    }
+    if (zones.empty())
+        return;
+
+    auto &pt = getPatch()->getPart(part);
+    // the group is not in the part yet, so filling it here races nothing
+    auto g = freshGroup(*this, *pt, freeName("Auto-Map", groupNames(*pt), false));
+    for (auto &z : zones)
+        g->addZone(z);
+    auto gid = g->id;
+
+    undo::pushPartStreamUndo(*this, part, "Load Samples to Auto-Map");
+
+    messageController->scheduleAudioThreadCallbackUnderStructureLock(
+        [part, ng = g.release()](auto &e) {
+            std::unique_ptr<Group> gp(ng);
+            auto &p = e.getPatch()->getPart(part);
+            p->addGroup(gp);
+            p->getGroups().back()->updatePolyphonyGroupParent(e);
+        },
+        [part, gid](auto &e) {
+            auto gi = e.getPatch()->getPart(part)->getGroupIndex(gid);
+            if (gi < 0)
+                return;
+            selectByIdentity(e, part, {}, {gid});
+            sendStructure(e, part);
+            cmsg::serializationSendToClient(cmsg::s2c_send_automap_sources,
+                                            automap::collectSources(e, {ZoneAddress{part, gi, -1}}),
+                                            *e.getMessageController());
+        });
 }
 
 void Engine::initializePart(int16_t part)

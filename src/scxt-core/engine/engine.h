@@ -974,6 +974,8 @@ struct Engine : MoveableOnly<Engine>, SampleRateSupport
     // one undo step; zones of the first address's part only
     void applyAutomap(const std::vector<selection::SelectionManager::ZoneAddress> &zones,
                       const automap::Config &cfg);
+    // a new group of one zone per sample, selected, and its zones sent back for auto-map
+    void loadSamplesForAutomap(const std::vector<fs::path> &paths, int16_t part);
 
     // back to a fresh slot, keeping its channel and routing
     void initializePart(int16_t part);

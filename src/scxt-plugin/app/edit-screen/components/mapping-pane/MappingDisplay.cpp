@@ -494,9 +494,10 @@ void MappingDisplay::setActive(bool b)
         c->setInterceptsMouseClicks(b, b);
     };
 
-    // midi select is how a zone gets picked when none is selected
+    // midi select is how a zone gets picked when none is selected,
+    // and auto-map takes dropped samples into an empty part
     for (auto *c : zoneHeader->getChildren())
-        if (c != zoneHeader->midiButton->widget.get())
+        if (c != zoneHeader->midiButton->widget.get() && c != zoneHeader->autoMap.get())
             enable(c);
     for (auto &r : rules)
         enable(r.get());

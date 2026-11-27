@@ -31,19 +31,35 @@
 
 #include "app/SCXTEditor.h"
 #include "datamodel/metadata.h"
+#include "sst/jucegui/components/ScrollBar.h"
 
 namespace scxt::ui::app::shared
 {
+namespace jcmp = sst::jucegui::components;
+
 struct ZoneTable::Table : juce::TableListBox
 {
     ZoneTable *owner{nullptr};
     Table(ZoneTable *o) : juce::TableListBox("Zones", o), owner(o) {}
     juce::String getNameForRow(int row) override { return owner->rowName(row); }
+
+    // the vertical bar keeps its room so the columns never need a horizontal one
+    void resized() override
+    {
+        juce::TableListBox::resized();
+        auto w = getWidth() - 2 * getOutlineThickness() - getViewport()->getScrollBarThickness();
+        getHeader().resizeAllColumnsToFit(w);
+        setMinimumContentWidth(getHeader().getTotalWidth());
+    }
 };
 
-ZoneTable::ZoneTable(SCXTEditor *e) : HasEditor(e)
+ZoneTable::ZoneTable(SCXTEditor *e)
+    : HasEditor(e), sst::jucegui::style::StyleConsumer(jcmp::ScrollBar::Styles::styleClass)
 {
     table = std::make_unique<Table>(this);
+    // as a jucegui Viewport sizes its bars
+    table->getViewport()->setScrollBarThickness(6);
+    table->getViewport()->setScrollBarsShown(true, false);
     table->setRowHeight(18);
     table->setHeaderHeight(20);
     table->setMultipleSelectionEnabled(false);
@@ -80,8 +96,14 @@ void ZoneTable::onThemeChanged()
     h.setColour(juce::TableHeaderComponent::textColourId, c(cm::generic_content_high));
     h.setColour(juce::TableHeaderComponent::outlineColourId, c(cm::grid_primary));
     h.setColour(juce::TableHeaderComponent::highlightColourId, c(cm::accent_1a).withAlpha(0.3f));
+    // the thumb a jucegui ScrollBar paints
+    if (style())
+        table->getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId,
+                                                getColour(jcmp::ScrollBar::Styles::outline));
     repaint();
 }
+
+void ZoneTable::parentHierarchyChanged() { onThemeChanged(); }
 
 void ZoneTable::setRows(std::vector<ZoneTableRow> r)
 {

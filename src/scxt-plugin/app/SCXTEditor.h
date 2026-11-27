@@ -198,6 +198,8 @@ struct SCXTEditor : sst::jucegui::components::WindowPanel,
     // the overlay opens when the sources it asked for arrive
     bool automapRequested{false};
     void requestAutomap();
+    // loads them into a new group first
+    void requestAutomapForSamples(const std::vector<std::string> &paths);
     void onAutomapSources(const std::vector<engine::automap::Source> &s);
 
     // up from the host's state load until serial has finished that same load
