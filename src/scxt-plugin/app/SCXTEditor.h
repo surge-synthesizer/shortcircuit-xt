@@ -34,6 +34,7 @@
 #include <type_traits>
 
 #include "engine/engine.h"
+#include "engine/automap.h"
 #include "messaging/client/selection_messages.h"
 #include "messaging/messaging.h"
 #include "selection/selection_manager.h"
@@ -90,6 +91,10 @@ struct PlayScreen;
 namespace missing_resolution
 {
 struct MissingResolutionScreen;
+}
+namespace automap
+{
+struct AutomapScreen;
 }
 namespace other_screens
 {
@@ -188,6 +193,12 @@ struct SCXTEditor : sst::jucegui::components::WindowPanel,
     std::unique_ptr<missing_resolution::MissingResolutionScreen> missingResolutionScreen;
     bool hasMissingSamples{false};
     void showMissingResolutionScreen();
+
+    std::unique_ptr<automap::AutomapScreen> automapScreen;
+    // the overlay opens when the sources it asked for arrive
+    bool automapRequested{false};
+    void requestAutomap();
+    void onAutomapSources(const std::vector<engine::automap::Source> &s);
 
     // up from the host's state load until serial has finished that same load
     std::unique_ptr<other_screens::HostLoadScreen> hostLoadScreen;

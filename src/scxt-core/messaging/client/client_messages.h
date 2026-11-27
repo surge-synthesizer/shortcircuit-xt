@@ -45,5 +45,6 @@
 #include "macro_messages.h"
 #include "missing_resolution_messages.h"
 #include "harness_messages.h"
+#include "automap_messages.h"
 
 #endif // SHORTCIRCUIT_CLIENT_MESSAGE_IMPLS_H

@@ -54,6 +54,7 @@
 #include "app/edit-screen/components/RoutingPane.h"
 
 #include "app/missing-resolution/MissingResolutionScreen.h"
+#include "app/automap/AutomapScreen.h"
 #include "sst/jucegui/components/ToolTip.h"
 #include "sst/jucegui/screens/AlertOrPrompt.h"
 
@@ -128,6 +129,9 @@ SCXTEditor::SCXTEditor(messaging::MessageController &e, infrastructure::Defaults
 
     missingResolutionScreen = std::make_unique<missing_resolution::MissingResolutionScreen>(this);
     addChildComponent(*missingResolutionScreen);
+
+    automapScreen = std::make_unique<automap::AutomapScreen>(this);
+    addChildComponent(*automapScreen);
 
     hostLoadScreen = std::make_unique<other_screens::HostLoadScreen>(this);
     addChildComponent(*hostLoadScreen);
@@ -280,6 +284,8 @@ void SCXTEditor::resized()
         logScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
     if (tuningScreen->isVisible())
         tuningScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
+    if (automapScreen->isVisible())
+        automapScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
     if (welcomeScreen->isVisible())
         welcomeScreen->setBounds(0, 0, edWidth, edHeight);
 }
@@ -731,6 +737,39 @@ std::function<void()> SCXTEditor::makeComingSoon(const std::string &feature)
 }
 
 void SCXTEditor::showMissingResolutionScreen() { missingResolutionScreen->setVisible(true); }
+
+void SCXTEditor::requestAutomap()
+{
+    // a selected group brings all of its zones
+    std::vector<selection::SelectionManager::ZoneAddress> addrs(allZoneSelections.begin(),
+                                                                allZoneSelections.end());
+    for (const auto &g : allGroupSelections)
+        addrs.emplace_back(g.part, g.group, -1);
+    if (addrs.empty())
+    {
+        displayError("Auto-Map", "Select the zones or groups to auto-map first.");
+        return;
+    }
+    automapRequested = true;
+    sendToSerialization(messaging::client::RequestAutomapSources(addrs));
+}
+
+void SCXTEditor::onAutomapSources(const std::vector<engine::automap::Source> &s)
+{
+    if (!automapRequested)
+        return;
+    automapRequested = false;
+    if (s.empty())
+    {
+        displayError("Auto-Map", "None of the selected zones could be found.");
+        return;
+    }
+    automapScreen->setSources(s);
+    automapScreen->setVisible(true);
+    automapScreen->toFront(true);
+    resized();
+    automapScreen->grabKeyboardFocus();
+}
 
 void SCXTEditor::beginHostLoad(uint64_t generation)
 {

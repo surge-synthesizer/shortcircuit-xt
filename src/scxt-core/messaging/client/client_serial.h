@@ -252,6 +252,7 @@ enum ClientToSerializationMessagesIds
     c2s_duplicate_part,
     c2s_request_reveal_zone_sample,
     c2s_set_zone_solo,
+    c2s_request_automap_sources,
 
     c2s_harness_sync,
 
@@ -322,6 +323,7 @@ enum SerializationToClientMessageIds
     s2c_reveal_file,
 
     s2c_send_mapping_header_state,
+    s2c_send_automap_sources,
 
     s2c_harness_sync,
 

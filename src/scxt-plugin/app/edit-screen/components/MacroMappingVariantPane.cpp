@@ -278,7 +278,10 @@ MappingZoneHeader::MappingZoneHeader(MappingDisplay *d) : HasEditor(d->editor), 
     using mza = engine::Engine::MidiZoneAction;
     autoMap = std::make_unique<jcmp::TextPushButton>();
     autoMap->setLabel("AUTO-MAP");
-    autoMap->setOnCallback(editor->makeComingSoon());
+    autoMap->setOnCallback([w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->editor->requestAutomap();
+    });
     addAndMakeVisible(*autoMap);
 
     auto makeMidiToggle = [this](bool &value, mza action,

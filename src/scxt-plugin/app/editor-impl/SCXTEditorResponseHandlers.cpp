@@ -729,6 +729,11 @@ void SCXTEditorReceiver::onClipboardType(const scxt::engine::Clipboard::ContentT
     editor.clipboardType = s;
 }
 
+void SCXTEditorReceiver::onAutomapSources(const std::vector<engine::automap::Source> &s)
+{
+    editor.onAutomapSources(s);
+}
+
 void SCXTEditorReceiver::onRevealFile(const std::string &path)
 {
     auto f = juce::File(juce::String::fromUTF8(path.c_str()));

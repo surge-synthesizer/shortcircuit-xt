@@ -138,6 +138,7 @@ struct SCXTEditorReceiver
 
     void onClipboardType(const scxt::engine::Clipboard::ContentType &s);
     void onRevealFile(const std::string &path);
+    void onAutomapSources(const std::vector<engine::automap::Source> &);
 
     void onMpeTuningAwarenessFromEngine(bool);
     void onPitchBendTuningAwarenessFromEngine(bool);
