@@ -85,6 +85,11 @@ struct Browser;
 struct BrowserDB;
 } // namespace scxt::browser
 
+namespace scxt::engine::automap
+{
+struct Config;
+}
+
 namespace scxt::engine
 {
 struct Engine : MoveableOnly<Engine>, SampleRateSupport
@@ -965,6 +970,10 @@ struct Engine : MoveableOnly<Engine>, SampleRateSupport
 
     void setLinkZoneSelection(const std::vector<selection::SelectionManager::ZoneAddress> &groups,
                               bool link);
+
+    // one undo step; zones of the first address's part only
+    void applyAutomap(const std::vector<selection::SelectionManager::ZoneAddress> &zones,
+                      const automap::Config &cfg);
 
     // back to a fresh slot, keeping its channel and routing
     void initializePart(int16_t part);

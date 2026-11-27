@@ -30,6 +30,7 @@
 #include <set>
 
 #include "app/SCXTEditor.h"
+#include "messaging/client/automap_messages.h"
 #include "app/shared/ZoneTable.h"
 
 #include "sst/jucegui/components/GlyphButton.h"
@@ -212,7 +213,10 @@ struct AutomapContents : juce::Component, HasEditor
             if (w)
                 w->guessRoles();
         });
-        applyButton = mkButton("APPLY", editor->makeComingSoon("Applying an auto-map"));
+        applyButton = mkButton("APPLY", [w = juce::Component::SafePointer(screen)]() {
+            if (w)
+                w->apply();
+        });
         closeButton = mkButton("CLOSE", [w = juce::Component::SafePointer(screen)]() {
             if (w)
                 w->close();
@@ -385,6 +389,18 @@ bool AutomapScreen::keyPressed(const juce::KeyPress &k)
 }
 
 void AutomapScreen::close() { setVisible(false); }
+
+void AutomapScreen::apply()
+{
+    if (sources.empty() || !result.error.empty())
+        return;
+    // the zones as asked for, so the engine recomputes against what it has now
+    std::vector<selection::SelectionManager::ZoneAddress> addrs;
+    for (const auto &s : sources)
+        addrs.push_back(s.address);
+    sendToSerialization(messaging::client::ApplyAutomap({addrs, config}));
+    close();
+}
 
 void AutomapScreen::setSources(std::vector<am::Source> s)
 {

@@ -50,6 +50,11 @@ inline void doRequestAutomapSources(const requestAutomapSourcesPayload_t &payloa
 }
 CLIENT_TO_SERIAL(RequestAutomapSources, c2s_request_automap_sources, requestAutomapSourcesPayload_t,
                  doRequestAutomapSources(payload, engine, cont));
+
+using applyAutomapPayload_t =
+    std::pair<std::vector<selection::SelectionManager::ZoneAddress>, engine::automap::Config>;
+CLIENT_TO_SERIAL(ApplyAutomap, c2s_apply_automap, applyAutomapPayload_t,
+                 engine.applyAutomap(payload.first, payload.second));
 } // namespace scxt::messaging::client
 
 #endif // SCXT_SRC_SCXT_CORE_MESSAGING_CLIENT_AUTOMAP_MESSAGES_H

@@ -27,6 +27,7 @@
 
 // GH #2411: auto-map reads zone placement from sample names
 
+#include <filesystem>
 #include "catch2/catch2.hpp"
 #include "console_harness.h"
 #include "engine/automap.h"
@@ -35,7 +36,12 @@
 #include "engine/group.h"
 #include "engine/zone.h"
 
+#ifndef SCXT_TEST_SOURCE_DIR
+#define SCXT_TEST_SOURCE_DIR ""
+#endif
+
 namespace am = scxt::engine::automap;
+namespace cmsg = scxt::messaging::client;
 using R = am::TokenRole;
 
 namespace
@@ -335,7 +341,6 @@ TEST_CASE("Automap sample stems", "[automap]")
 
 TEST_CASE("Automap sources come back for a selection", "[automap]")
 {
-    namespace cmsg = scxt::messaging::client;
     scxt::clients::console_ui::ConsoleHarness th;
     th.start();
     th.sync();
@@ -373,4 +378,122 @@ TEST_CASE("Automap sources come back for a selection", "[automap]")
         REQUIRE(th.editor->lastAutomapSources.has_value());
         REQUIRE(th.editor->lastAutomapSources->empty());
     }
+}
+
+namespace
+{
+struct ApplyFixture
+{
+    scxt::clients::console_ui::ConsoleHarness th;
+    std::filesystem::path dir;
+
+    template <typename T> void send(const T &msg)
+    {
+        th.sendToSerialization(msg);
+        th.sync();
+    }
+
+    // the fixtures under automap names, so the sample names carry the tokens
+    std::string sample(const std::string &from, const std::string &as)
+    {
+        namespace fs = std::filesystem;
+        auto src = fs::path(SCXT_TEST_SOURCE_DIR) / "resources" / "test_samples" / "next" / from;
+        REQUIRE(fs::exists(src));
+        auto dst = dir / (as + ".wav");
+        fs::copy_file(src, dst, fs::copy_options::overwrite_existing);
+        return dst.u8string();
+    }
+
+    ApplyFixture()
+    {
+        namespace fs = std::filesystem;
+        dir = fs::temp_directory_path() / "scxt-automap-apply-test";
+        fs::create_directories(dir);
+
+        th.start();
+        th.sync();
+        send(cmsg::AddSampleWithRange({sample("Kick.wav", "Drum_C3_rr1"), 60, 60, 60, 1, 127}));
+        send(cmsg::AddSampleWithRange({sample("Hat.wav", "Drum_C3_rr2"), 61, 61, 61, 1, 127}));
+        send(cmsg::AddSampleWithRange({sample("Beep.wav", "Drum_D3_rr1"), 62, 62, 62, 1, 127}));
+        send(
+            cmsg::AddSampleWithRange({sample("PulseSaw.wav", "Synth_E3_rr1"), 63, 63, 63, 1, 127}));
+        REQUIRE(part().getGroups().size() == 1);
+        REQUIRE(part().getGroup(0)->getZones().size() == 4);
+    }
+    ~ApplyFixture()
+    {
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+
+    scxt::engine::Part &part() { return *th.engine->getPatch()->getPart(0); }
+
+    scxt::engine::Group *group(const std::string &name)
+    {
+        for (auto &g : part())
+            if (g->name == name)
+                return g.get();
+        return nullptr;
+    }
+};
+} // namespace
+
+TEST_CASE("Automap apply maps, merges variants and regroups", "[automap]")
+{
+    ApplyFixture f;
+
+    am::Config c;
+    c.roles = {R::GROUP_NAME, R::ROOT_KEY_SPREAD, R::VARIANT};
+    f.send(cmsg::ApplyAutomap({{{0, 0, -1}}, c}));
+
+    // the emptied group goes
+    REQUIRE(f.part().getGroups().size() == 2);
+    auto *drum = f.group("Drum");
+    auto *synth = f.group("Synth");
+    REQUIRE(drum);
+    REQUIRE(synth);
+    REQUIRE(drum->getZones().size() == 2);
+    REQUIRE(synth->getZones().size() == 1);
+
+    const auto *c3 =
+        drum->getZone(0)->mapping.rootKey == 48 ? drum->getZone(0).get() : drum->getZone(1).get();
+    const auto *d3 = c3 == drum->getZone(0).get() ? drum->getZone(1).get() : drum->getZone(0).get();
+    REQUIRE(c3->mapping.rootKey == 48);
+    REQUIRE(c3->mapping.keyboardRange.keyStart == 0);
+    REQUIRE(c3->mapping.keyboardRange.keyEnd == 48);
+    REQUIRE(c3->getNumSampleLoaded() == 2);
+    REQUIRE(c3->samplePointers[1]);
+    REQUIRE(c3->samplePointers[1]->getPath().filename().u8string() == "Drum_C3_rr2.wav");
+
+    REQUIRE(d3->mapping.rootKey == 50);
+    REQUIRE(d3->mapping.keyboardRange.keyStart == 49);
+    REQUIRE(d3->mapping.keyboardRange.keyEnd == 127);
+    REQUIRE(d3->getNumSampleLoaded() == 1);
+
+    const auto &e3 = synth->getZone(0)->mapping;
+    REQUIRE(e3.rootKey == 52);
+    REQUIRE(e3.keyboardRange.keyStart == 0);
+    REQUIRE(e3.keyboardRange.keyEnd == 127);
+
+    SECTION("one undo puts it all back")
+    {
+        f.send(cmsg::Undo(true));
+        REQUIRE(f.part().getGroups().size() == 1);
+        REQUIRE(f.part().getGroup(0)->getZones().size() == 4);
+        REQUIRE(f.part().getGroup(0)->getZone(0)->mapping.rootKey == 60);
+        REQUIRE(f.part().getGroup(0)->getZone(0)->getNumSampleLoaded() == 1);
+    }
+}
+
+TEST_CASE("Automap apply with a bad regex changes nothing", "[automap]")
+{
+    ApplyFixture f;
+
+    am::Config c;
+    c.regex = "([A-G";
+    c.roles = {R::ROOT_KEY};
+    f.send(cmsg::ApplyAutomap({{{0, 0, -1}}, c}));
+    REQUIRE(f.part().getGroups().size() == 1);
+    REQUIRE(f.part().getGroup(0)->getZones().size() == 4);
+    REQUIRE(f.part().getGroup(0)->getZone(0)->mapping.rootKey == 60);
 }

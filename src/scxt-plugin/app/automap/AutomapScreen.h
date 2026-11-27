@@ -57,6 +57,7 @@ struct AutomapScreen : juce::Component, HasEditor
 
     void setSources(std::vector<engine::automap::Source> s);
     void close();
+    void apply();
 
     engine::automap::Config config;
     std::vector<engine::automap::Source> sources;

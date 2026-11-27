@@ -56,6 +56,31 @@ SC_STREAMDEF(scxt::engine::automap::Source, SC_FROM({
                  findIf(v, "ve", to.velEnd);
                  findIf(v, "vc", to.variantCount);
              }));
+
+SC_STREAMDEF(scxt::engine::automap::Config, SC_FROM({
+                 std::vector<int32_t> roles;
+                 for (auto r : from.roles)
+                     roles.push_back((int32_t)r);
+                 v = {{"d", from.delimiters},
+                      {"rx", from.regex},
+                      {"oo", from.octaveOffset},
+                      {"r", roles}};
+             }),
+             SC_TO({
+                 findIf(v, "d", to.delimiters);
+                 findIf(v, "rx", to.regex);
+                 findIf(v, "oo", to.octaveOffset);
+                 std::vector<int32_t> roles;
+                 findIf(v, "r", roles);
+                 to.roles.clear();
+                 for (auto r : roles)
+                 {
+                     // an unknown role from a newer build reads as ignore
+                     auto ok = r >= 0 && r < (int32_t)engine::automap::TokenRole::NUM_ROLES;
+                     to.roles.push_back(ok ? (engine::automap::TokenRole)r
+                                           : engine::automap::TokenRole::IGNORE);
+                 }
+             }));
 } // namespace scxt::json
 
 #endif // SCXT_SRC_SCXT_CORE_JSON_AUTOMAP_TRAITS_H
