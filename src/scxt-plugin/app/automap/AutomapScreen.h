@@ -66,6 +66,8 @@ struct AutomapScreen : juce::Component, HasEditor
     size_t previewSource{0};
     // until the user picks a role, a new tokenization re-guesses them
     bool rolesTouched{false};
+    // off shows just the preview sample's breakdown
+    bool showZoneTable{true};
 
     void setDelimiter(int index, bool on);
     void setRegex(const std::string &r);
@@ -73,6 +75,8 @@ struct AutomapScreen : juce::Component, HasEditor
     void setRole(size_t position, engine::automap::TokenRole r);
     void guessRoles();
     void stepPreview(int dir);
+    void setPreviewSource(size_t i);
+    void setShowZoneTable(bool b);
     void recompute();
 
   private:

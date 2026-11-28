@@ -117,6 +117,137 @@ struct TokenCard : juce::Component, HasEditor
     }
 };
 
+struct BreakdownLine
+{
+    std::string name, now, after, from;
+    bool changed{false}, warn{false};
+};
+
+struct BreakdownRow : juce::Component, HasEditor
+{
+    static constexpr int nameW{80}, nowW{170}, afterW{230};
+    BreakdownLine line;
+    bool isHeader{false};
+
+    BreakdownRow(SCXTEditor *e, bool h) : HasEditor(e), isHeader(h)
+    {
+        setInterceptsMouseClicks(false, false);
+        setAccessible(!h);
+    }
+
+    void setLine(BreakdownLine l)
+    {
+        line = std::move(l);
+        auto t = line.name + ": " + line.after;
+        if (line.now != line.after && !line.warn)
+            t += ", now " + line.now;
+        if (!line.from.empty())
+            t += ", from " + line.from;
+        setTitle(juce::String::fromUTF8(t.c_str()));
+        repaint();
+    }
+
+    std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
+    {
+        return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::label);
+    }
+
+    void paint(juce::Graphics &g) override
+    {
+        using cm = theme::ColorMap;
+        auto b = getLocalBounds();
+        auto col = [&b](int w) {
+            auto r = b.withWidth(w);
+            b = b.withTrimmedLeft(w);
+            return r.reduced(4, 0);
+        };
+        auto nameR = col(nameW), nowR = col(nowW), afterR = col(afterW), fromR = b.reduced(4, 0);
+
+        auto lo = editor->themeColor(cm::generic_content_low);
+        auto hi = editor->themeColor(cm::generic_content_high);
+        auto med = editor->themeApplier.interMediumFor(12);
+        auto bold = editor->themeApplier.interBoldFor(12);
+        auto lj = juce::Justification::centredLeft;
+
+        g.setFont(med);
+        if (isHeader)
+        {
+            g.setColour(lo);
+            g.drawText("NOW", nowR, lj);
+            g.drawText("AFTER", afterR, lj);
+            g.drawText("FROM", fromR, lj);
+        }
+        else
+        {
+            g.setColour(lo);
+            g.drawText(line.name, nameR, lj);
+            if (line.warn)
+            {
+                g.setColour(editor->themeColor(cm::warning_1a));
+                g.drawText(line.after, nowR.getUnion(fromR), lj, true);
+            }
+            else
+            {
+                g.setColour(hi);
+                g.drawText(line.now, nowR, lj, true);
+                g.setColour(line.changed ? editor->themeColor(cm::accent_1a) : hi);
+                g.setFont(line.changed ? bold : med);
+                g.drawText(line.after, afterR, lj, true);
+                g.setColour(lo);
+                g.setFont(med);
+                g.drawText(line.from, fromR, lj, true);
+            }
+        }
+        g.setColour(editor->themeColor(cm::grid_secondary));
+        g.drawHorizontalLine(getHeight() - 1, 0, (float)getWidth());
+    }
+};
+
+// what the preview sample becomes, field by field
+struct SampleBreakdown : juce::Component, HasEditor
+{
+    static constexpr int rowH{22};
+    std::unique_ptr<BreakdownRow> header;
+    std::vector<std::unique_ptr<BreakdownRow>> rows;
+
+    SampleBreakdown(SCXTEditor *e) : HasEditor(e)
+    {
+        header = std::make_unique<BreakdownRow>(e, true);
+        addAndMakeVisible(*header);
+        setTitle("Sample Breakdown");
+        setFocusContainerType(juce::Component::FocusContainerType::focusContainer);
+    }
+
+    void setLines(std::vector<BreakdownLine> lines)
+    {
+        while (rows.size() > lines.size())
+        {
+            removeChildComponent(rows.back().get());
+            rows.pop_back();
+        }
+        while (rows.size() < lines.size())
+        {
+            rows.push_back(std::make_unique<BreakdownRow>(editor, false));
+            addAndMakeVisible(*rows.back());
+        }
+        for (size_t i = 0; i < lines.size(); ++i)
+            rows[i]->setLine(std::move(lines[i]));
+        header->setVisible(!rows.empty());
+        resized();
+    }
+
+    void resized() override
+    {
+        auto b = getLocalBounds().withHeight(rowH);
+        header->setBounds(b);
+        for (auto &r : rows)
+        {
+            b = b.translated(0, rowH);
+            r->setBounds(b);
+        }
+    }
+};
+
 struct AutomapContents : juce::Component, HasEditor
 {
     using toggle_t =
@@ -134,6 +265,8 @@ struct AutomapContents : juce::Component, HasEditor
     std::unique_ptr<jcmp::TextPushButton> guessButton, applyButton, closeButton;
     std::vector<std::unique_ptr<TokenCard>> cards;
     std::unique_ptr<shared::ZoneTable> zoneTable;
+    std::unique_ptr<SampleBreakdown> breakdown;
+    std::unique_ptr<toggle_t> tableToggle;
 
     std::string summary;
     bool summaryIsError{false};
@@ -223,9 +356,32 @@ struct AutomapContents : juce::Component, HasEditor
         });
 
         zoneTable = std::make_unique<shared::ZoneTable>(editor);
-        addAndMakeVisible(*zoneTable);
+        zoneTable->onRowClicked = [w = juce::Component::SafePointer(screen)](size_t row) {
+            if (w && row < w->result.zones.size())
+                w->setPreviewSource(w->result.zones[row].sources[0]);
+        };
+        addChildComponent(*zoneTable);
+
+        breakdown = std::make_unique<SampleBreakdown>(editor);
+        addAndMakeVisible(*breakdown);
+
+        tableToggle = std::make_unique<toggle_t>(screen->showZoneTable);
+        tableToggle->widget->setLabel("ALL ZONES");
+        tableToggle->widget->setTitle("Show All Zones");
+        tableToggle->onValueChanged = [w = juce::Component::SafePointer(screen)](bool v) {
+            if (w)
+                w->setShowZoneTable(v);
+        };
+        addAndMakeVisible(*tableToggle->widget);
+        showTable(screen->showZoneTable);
 
         refreshMiddleC();
+    }
+
+    void showTable(bool b)
+    {
+        zoneTable->setVisible(b);
+        breakdown->setVisible(!b);
     }
 
     static std::string middleCName(int offset) { return "C" + std::to_string(4 + offset); }
@@ -352,9 +508,11 @@ struct AutomapContents : juce::Component, HasEditor
         auto bottom = b.withTop(b.getBottom() - rowH);
         closeButton->setBounds(bottom.withLeft(bottom.getRight() - 90));
         applyButton->setBounds(bottom.withLeft(bottom.getRight() - 184).withWidth(90));
+        tableToggle->widget->setBounds(bottom.withWidth(90));
 
-        zoneTable->setBounds(
-            b.withTop(summaryBounds.getBottom() + gap).withBottom(bottom.getY() - gap));
+        auto body = b.withTop(summaryBounds.getBottom() + gap).withBottom(bottom.getY() - gap);
+        zoneTable->setBounds(body);
+        breakdown->setBounds(body);
     }
 };
 
@@ -461,6 +619,105 @@ void AutomapScreen::stepPreview(int dir)
     recompute();
 }
 
+void AutomapScreen::setPreviewSource(size_t i)
+{
+    if (i >= sources.size())
+        return;
+    previewSource = i;
+    recompute();
+}
+
+void AutomapScreen::setShowZoneTable(bool b)
+{
+    showZoneTable = b;
+    if (auto c = contents())
+        c->showTable(b);
+}
+
+namespace
+{
+std::string keyRange(int lo, int hi)
+{
+    if (lo == hi)
+        return shared::ZoneTable::keyName(lo);
+    return shared::ZoneTable::keyName(lo) + " - " + shared::ZoneTable::keyName(hi);
+}
+
+std::string velRange(int lo, int hi) { return std::to_string(lo) + " - " + std::to_string(hi); }
+
+// the tokens holding any of these roles, as the cards number them
+std::string tokensFor(const am::Config &cfg, const std::vector<std::string> &toks,
+                      std::initializer_list<am::TokenRole> roles)
+{
+    std::string res;
+    for (size_t p = 0; p < cfg.roles.size(); ++p)
+    {
+        if (std::find(roles.begin(), roles.end(), cfg.roles[p]) == roles.end())
+            continue;
+        res += res.empty() ? "" : ", ";
+        res += "token " + std::to_string(p + 1);
+        if (p < toks.size())
+            res += " '" + toks[p] + "'";
+    }
+    return res;
+}
+
+std::vector<BreakdownLine> breakdownLines(const std::vector<am::Source> &sources,
+                                          const am::Result &result, const am::Config &cfg,
+                                          const std::vector<std::string> &toks, size_t si)
+{
+    using R = am::TokenRole;
+    std::vector<BreakdownLine> res;
+    if (si >= sources.size() || !result.error.empty())
+        return res;
+
+    const am::ResultZone *zone{nullptr};
+    size_t pos{0};
+    for (const auto &z : result.zones)
+    {
+        auto it = std::find(z.sources.begin(), z.sources.end(), si);
+        if (it != z.sources.end())
+        {
+            zone = &z;
+            pos = (size_t)(it - z.sources.begin());
+            break;
+        }
+    }
+    if (!zone)
+        return res;
+
+    const auto &s = sources[si];
+    const auto &lead = sources[zone->sources[0]];
+    auto mk = [&res](const std::string &n, const std::string &now, const std::string &after,
+                     const std::string &from) {
+        res.push_back({n, now, after, from.empty() ? "unchanged" : from, now != after});
+    };
+
+    mk("ZONE", s.zoneName, lead.zoneName, pos > 0 ? "variant token" : "");
+    auto group = zone->groupName.empty() ? s.groupName : zone->groupName;
+    mk("GROUP", s.groupName, group, tokensFor(cfg, toks, {R::GROUP_NAME}));
+
+    auto spread =
+        std::find(cfg.roles.begin(), cfg.roles.end(), R::ROOT_KEY_SPREAD) != cfg.roles.end();
+    mk("KEYS", keyRange(s.keyStart, s.keyEnd), keyRange(zone->keyStart, zone->keyEnd),
+       spread ? "spread between roots"
+              : tokensFor(cfg, toks, {R::SINGLE_KEY, R::LOW_KEY, R::HIGH_KEY}));
+    mk("ROOT", shared::ZoneTable::keyName(s.rootKey), shared::ZoneTable::keyName(zone->rootKey),
+       tokensFor(cfg, toks, {R::SINGLE_KEY, R::ROOT_KEY, R::ROOT_KEY_SPREAD}));
+    mk("VELOCITY", velRange(s.velStart, s.velEnd), velRange(zone->velStart, zone->velEnd),
+       tokensFor(cfg, toks, {R::LOW_VELOCITY, R::HIGH_VELOCITY, R::VELOCITY_LAYER}));
+
+    auto n = zone->sources.size();
+    auto nowVar = s.variantCount > 1 ? std::to_string(s.variantCount) + " variants" : "1";
+    auto afterVar = n > 1 ? std::to_string(pos + 1) + " of " + std::to_string(n) : nowVar;
+    mk("VARIANT", nowVar, afterVar, tokensFor(cfg, toks, {R::VARIANT}));
+
+    for (const auto &p : zone->problems)
+        res.push_back({"PROBLEM", "", p, "", false, true});
+    return res;
+}
+} // namespace
+
 void AutomapScreen::recompute()
 {
     auto c = contents();
@@ -516,6 +773,7 @@ void AutomapScreen::recompute()
         rows.push_back(std::move(r));
     }
     c->zoneTable->setRows(std::move(rows));
+    c->breakdown->setLines(breakdownLines(sources, result, config, preview, previewSource));
 
     if (sources.empty())
     {
