@@ -375,9 +375,10 @@ std::optional<int> parseKey(const std::string &token, int octaveOffset)
 
 std::optional<int> dynamicsRank(const std::string &token)
 {
-    static constexpr const char *dyn[8]{"ppp", "pp", "p", "mp", "mf", "f", "ff", "fff"};
+    // a bare m sits between mp and mf
+    static constexpr const char *dyn[]{"ppp", "pp", "p", "mp", "m", "mf", "f", "ff", "fff"};
     auto l = lower(token);
-    for (int i = 0; i < 8; ++i)
+    for (int i = 0; i < (int)std::size(dyn); ++i)
         if (l == dyn[i])
             return i;
     return std::nullopt;

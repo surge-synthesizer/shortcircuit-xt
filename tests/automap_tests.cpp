@@ -141,8 +141,35 @@ TEST_CASE("Automap parses keys", "[automap]")
     REQUIRE(!am::parseKey("200", 0).has_value());
     REQUIRE(!am::parseKey("x2y", 0).has_value());
 
-    REQUIRE(am::dynamicsRank("MF") == 4);
-    REQUIRE(!am::dynamicsRank("m").has_value());
+    REQUIRE(am::dynamicsRank("MF") == 5);
+    REQUIRE(am::dynamicsRank("m") == 4);
+    REQUIRE(!am::dynamicsRank("mm").has_value());
+}
+
+TEST_CASE("Automap orders dynamics as velocity layers", "[automap]")
+{
+    auto src =
+        sourcesFor({"P_C4_f", "P_C4_ff", "P_C4_mf", "P_C4_mp", "P_C4_m", "P_C4_p", "P_C4_pp"});
+    am::Config c;
+    c.delimiters = am::UNDERSCORE;
+    using R = am::TokenRole;
+    REQUIRE(am::guessRoles(src, c)[2] == R::VELOCITY_LAYER);
+
+    c.roles = {R::IGNORED, R::SINGLE_KEY, R::VELOCITY_LAYER};
+    auto r = am::compute(src, c);
+    REQUIRE(r.error.empty());
+    REQUIRE(r.zones.size() == 7);
+
+    int16_t lastEnd{0};
+    for (auto n : {"P_C4_pp", "P_C4_p", "P_C4_mp", "P_C4_m", "P_C4_mf", "P_C4_f", "P_C4_ff"})
+    {
+        const auto &z = zoneFor(r, src, n);
+        INFO(n);
+        REQUIRE(z.velStart == lastEnd + 1);
+        REQUIRE(z.velEnd > z.velStart);
+        lastEnd = z.velEnd;
+    }
+    REQUIRE(lastEnd == 127);
 }
 
 TEST_CASE("Automap applies key and velocity roles", "[automap]")
