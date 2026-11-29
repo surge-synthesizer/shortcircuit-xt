@@ -31,6 +31,8 @@ add_library(${PROJECT_NAME} STATIC
 
         app/missing-resolution/MissingResolutionScreen.cpp
 
+        app/automap/AutomapScreen.cpp
+
         app/mixer-screen/MixerScreen.cpp
         app/mixer-screen/components/BusPane.cpp
         app/mixer-screen/components/ChannelStrip.cpp
@@ -48,6 +50,7 @@ add_library(${PROJECT_NAME} STATIC
         app/shared/PartSidebarCard.cpp
         app/shared/SingleMacroEditor.cpp
         app/shared/PartEffectsPane.cpp
+        app/shared/ZoneTable.cpp
 
         connectors/SCXTResources.cpp
         connectors/JsonLayoutEngineSupport.cpp

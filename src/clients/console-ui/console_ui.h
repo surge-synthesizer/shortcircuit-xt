@@ -282,6 +282,11 @@ struct ConsoleUI
 
     void onClipboardType(const scxt::engine::Clipboard::ContentType &) ON_STUB;
     void onRevealFile(const std::string &) ON_STUB;
+    std::optional<std::vector<scxt::engine::automap::Source>> lastAutomapSources;
+    void onAutomapSources(const std::vector<scxt::engine::automap::Source> &s)
+    {
+        lastAutomapSources = s;
+    }
     void onMpeTuningAwarenessFromEngine(bool b) ON_STUB;
     void onPitchBendTuningAwarenessFromEngine(bool b) ON_STUB;
     void onTuningStatus(const scxt::messaging::client::tuningStatusPayload_t &) ON_STUB;

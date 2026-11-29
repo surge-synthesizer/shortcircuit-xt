@@ -69,6 +69,7 @@ add_executable(scxt-test
 		mapping_selection_tests.cpp
 		delete_selection_tests.cpp
 		mapping_drop_geometry_tests.cpp
+		automap_tests.cpp
 		value_edit_lag_tests.cpp
 		pitch_bend_range_tests.cpp
 		velocity_floor_tests.cpp

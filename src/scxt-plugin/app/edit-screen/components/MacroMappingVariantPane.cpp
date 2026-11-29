@@ -43,6 +43,7 @@
 #include "sst/jucegui/components/ZoomContainer.h"
 #include "sst/jucegui/components/ButtonPainter.h"
 #include "browser/browser.h"
+#include "app/browser-ui/BrowserPaneInterfaces.h"
 #include "sample/sample.h"
 #include "connectors/PayloadDataAttachment.h"
 #include "messaging/client/client_serial.h"
@@ -273,12 +274,110 @@ void GlyphToggleButton::paint(juce::Graphics &g)
     }
 }
 
+bool AutomapDropButton::allSingleSamples(const juce::StringArray &files)
+{
+    if (files.isEmpty())
+        return false;
+    return std::all_of(files.begin(), files.end(), [](const auto &f) {
+        try
+        {
+            return browser::Browser::isLoadableSingleSample(fs::path{(const char *)f.toUTF8()});
+        }
+        catch (fs::filesystem_error &)
+        {
+        }
+        return false;
+    });
+}
+
+// plain files only; a container's elements are not samples with names to read
+std::vector<std::string> AutomapDropButton::pathsFrom(const SourceDetails &sd)
+{
+    std::vector<std::string> res;
+    auto wsi = browser_ui::asSampleInfo(sd.sourceComponent);
+    if (!wsi)
+        return res;
+    auto add = [&res](const browser_ui::WithSampleInfo *i) {
+        if (i->getCompoundElement().has_value() || !i->getDirEnt().has_value())
+            return false;
+        auto p = i->getDirEnt()->path();
+        if (!browser::Browser::isLoadableSingleSample(p))
+            return false;
+        res.push_back(p.u8string());
+        return true;
+    };
+    if (wsi->encompassesMultipleSampleInfos())
+    {
+        for (auto *i : wsi->getMultipleSampleInfos())
+            if (!add(i))
+                return {};
+    }
+    else if (!add(wsi))
+    {
+        return {};
+    }
+    return res;
+}
+
+bool AutomapDropButton::isInterestedInFileDrag(const juce::StringArray &files)
+{
+    return allSingleSamples(files);
+}
+void AutomapDropButton::fileDragEnter(const juce::StringArray &, int, int) { setDragOver(true); }
+void AutomapDropButton::fileDragExit(const juce::StringArray &) { setDragOver(false); }
+void AutomapDropButton::filesDropped(const juce::StringArray &files, int, int)
+{
+    setDragOver(false);
+    if (!onSamplesDropped || !allSingleSamples(files))
+        return;
+    std::vector<std::string> paths;
+    for (const auto &f : files)
+        paths.push_back(f.toStdString());
+    onSamplesDropped(paths);
+}
+
+bool AutomapDropButton::isInterestedInDragSource(const SourceDetails &sd)
+{
+    return !pathsFrom(sd).empty();
+}
+void AutomapDropButton::itemDragEnter(const SourceDetails &) { setDragOver(true); }
+void AutomapDropButton::itemDragExit(const SourceDetails &) { setDragOver(false); }
+void AutomapDropButton::itemDropped(const SourceDetails &sd)
+{
+    setDragOver(false);
+    auto paths = pathsFrom(sd);
+    if (onSamplesDropped && !paths.empty())
+        onSamplesDropped(paths);
+}
+
+void AutomapDropButton::setDragOver(bool d)
+{
+    dragOver = d;
+    repaint();
+}
+
+void AutomapDropButton::paint(juce::Graphics &g)
+{
+    jcmp::TextPushButton::paint(g);
+    if (!dragOver)
+        return;
+    g.setColour(getColour(Styles::value));
+    g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1), 3, 2);
+}
+
 MappingZoneHeader::MappingZoneHeader(MappingDisplay *d) : HasEditor(d->editor), display(d)
 {
     using mza = engine::Engine::MidiZoneAction;
-    autoMap = std::make_unique<jcmp::TextPushButton>();
+    autoMap = std::make_unique<AutomapDropButton>();
     autoMap->setLabel("AUTO-MAP");
-    autoMap->setOnCallback(editor->makeComingSoon());
+    autoMap->onSamplesDropped = [w = juce::Component::SafePointer(this)](const auto &paths) {
+        if (w)
+            w->editor->requestAutomapForSamples(paths);
+    };
+    autoMap->setOnCallback([w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->editor->requestAutomap();
+    });
     addAndMakeVisible(*autoMap);
 
     auto makeMidiToggle = [this](bool &value, mza action,
