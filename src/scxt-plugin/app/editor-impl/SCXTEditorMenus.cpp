@@ -534,6 +534,19 @@ void SCXTEditor::addZoomMenu(juce::PopupMenu &p, bool addTitle)
 
     p.addSeparator();
     p.addSubMenu("Mapping Zoom", r);
+
+    auto ms = juce::PopupMenu();
+    auto menuSize = defaultsProvider.getUserDefaultValue(infrastructure::menuSize, 0);
+    int idx{0};
+    for (auto nm : {"Standard", "Large"})
+    {
+        ms.addItem(nm, true, menuSize == idx, [w = juce::Component::SafePointer(this), idx]() {
+            if (w)
+                w->setMenuSize(idx);
+        });
+        idx++;
+    }
+    p.addSubMenu("Menu Size", ms);
 }
 
 void SCXTEditor::addUIThemesMenu(juce::PopupMenu &p, bool addTitle)

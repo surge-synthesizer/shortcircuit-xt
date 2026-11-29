@@ -245,6 +245,9 @@ struct SCXTEditor : sst::jucegui::components::WindowPanel,
 
     float zoomFactor{1.f};
     void setZoomFactor(float zoomFactor); // 1.0 == 100%
+    // 0 standard, 1 large; stored as a user default
+    void setMenuSize(int menuSize);
+    static float menuScaleFor(int menuSize);
     std::function<void(float)> onZoomChanged{nullptr};
     // the scale the host set with clap gui set_scale
     std::function<double()> getHostGuiScale{nullptr};

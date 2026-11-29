@@ -233,6 +233,15 @@ ThemeApplier::ThemeApplier()
 void ThemeApplier::recolorStylesheet(const sst::jucegui::style::StyleSheet::ptr_t &s)
 {
     detail::global::applyColors(s, *colors);
+
+    // global::applyColors has just reset the menu font, so this scales it once
+    if (menuScale != 1.f)
+    {
+        namespace pm = sst::jucegui::components::base_styles;
+        auto mf = s->getFont(pm::PopupMenu::styleClass, pm::PopupMenu::menufont);
+        s->setFont(pm::PopupMenu::styleClass, pm::PopupMenu::menufont,
+                   mf.withPointHeight(mf.getHeightInPoints() * menuScale));
+    }
     detail::edit::applyColors(s, *colors);
     detail::edit::zone::applyColors(s, *colors);
     detail::edit::group::applyColors(s, *colors);
