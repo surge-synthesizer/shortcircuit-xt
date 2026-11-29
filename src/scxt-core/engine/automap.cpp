@@ -57,7 +57,7 @@ const char *roleName(TokenRole r)
 {
     switch (r)
     {
-    case TokenRole::IGNORE:
+    case TokenRole::IGNORED:
         return "Ignore";
     case TokenRole::SINGLE_KEY:
         return "Single Key";
@@ -398,7 +398,7 @@ std::vector<TokenRole> guessRoles(const std::vector<Source> &sources, const Conf
     // a stray sample or two should not hide what a column is
     auto mostly = [](size_t hit, size_t of) { return of > 0 && hit * 4 >= of * 3; };
 
-    std::vector<TokenRole> res(width, TokenRole::IGNORE);
+    std::vector<TokenRole> res(width, TokenRole::IGNORED);
     std::vector<size_t> keyColumns;
     for (size_t p = 0; p < width; ++p)
     {
@@ -504,7 +504,7 @@ Result compute(const std::vector<Source> &sources, const Config &cfg)
         toks.push_back(tz(s.sampleName));
 
     auto roleAt = [&cfg](size_t p) {
-        return p < cfg.roles.size() ? cfg.roles[p] : TokenRole::IGNORE;
+        return p < cfg.roles.size() ? cfg.roles[p] : TokenRole::IGNORED;
     };
     auto hasRole = [&cfg](TokenRole r) {
         return std::find(cfg.roles.begin(), cfg.roles.end(), r) != cfg.roles.end();
@@ -573,7 +573,7 @@ Result compute(const std::vector<Source> &sources, const Config &cfg)
             if (cfg.roles[p] == TokenRole::SINGLE_KEY)
                 order.push_back(p);
         for (size_t p = 0; p < cfg.roles.size(); ++p)
-            if (cfg.roles[p] != TokenRole::SINGLE_KEY && cfg.roles[p] != TokenRole::IGNORE)
+            if (cfg.roles[p] != TokenRole::SINGLE_KEY && cfg.roles[p] != TokenRole::IGNORED)
                 order.push_back(p);
 
         for (auto p : order)
@@ -625,7 +625,7 @@ Result compute(const std::vector<Source> &sources, const Config &cfg)
             case TokenRole::GROUP_NAME:
                 z.groupName = tk;
                 break;
-            case TokenRole::IGNORE:
+            case TokenRole::IGNORED:
             case TokenRole::NUM_ROLES:
                 break;
             }
@@ -641,7 +641,7 @@ Result compute(const std::vector<Source> &sources, const Config &cfg)
         for (size_t p = 0; p < cfg.roles.size() && p < t.tokens.size(); ++p)
         {
             auto r = cfg.roles[p];
-            if (r != TokenRole::IGNORE && r != TokenRole::VARIANT && r != TokenRole::GROUP_NAME)
+            if (r != TokenRole::IGNORED && r != TokenRole::VARIANT && r != TokenRole::GROUP_NAME)
                 mk += "\x1f" + t.tokens[p];
         }
         if (!hasRole(TokenRole::VARIANT))

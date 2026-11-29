@@ -149,7 +149,7 @@ TEST_CASE("Automap applies key and velocity roles", "[automap]")
 {
     auto src = sourcesFor({"Bass 036-041-038 064-127", "Bass 042-047-044 001-063"});
     am::Config c;
-    c.roles = {R::IGNORE, R::LOW_KEY, R::HIGH_KEY, R::ROOT_KEY, R::LOW_VELOCITY, R::HIGH_VELOCITY};
+    c.roles = {R::IGNORED, R::LOW_KEY, R::HIGH_KEY, R::ROOT_KEY, R::LOW_VELOCITY, R::HIGH_VELOCITY};
     auto r = am::compute(src, c);
     REQUIRE(r.error.empty());
     REQUIRE(r.zones.size() == 2);
@@ -165,7 +165,7 @@ TEST_CASE("Automap applies key and velocity roles", "[automap]")
     {
         auto s1 = sourcesFor({"Kit_D1_Snare"});
         am::Config c1;
-        c1.roles = {R::IGNORE, R::SINGLE_KEY};
+        c1.roles = {R::IGNORED, R::SINGLE_KEY};
         auto r1 = am::compute(s1, c1);
         REQUIRE(r1.zones[0].keyStart == 38 - 12);
         REQUIRE(r1.zones[0].keyEnd == 38 - 12);
@@ -177,7 +177,7 @@ TEST_CASE("Automap applies key and velocity roles", "[automap]")
         auto s1 = sourcesFor({"Piano_C4", "Piano_Release"});
         s1[1].rootKey = 12;
         am::Config c1;
-        c1.roles = {R::IGNORE, R::ROOT_KEY};
+        c1.roles = {R::IGNORED, R::ROOT_KEY};
         auto r1 = am::compute(s1, c1);
         const auto &bad = zoneFor(r1, s1, "Piano_Release");
         REQUIRE(bad.rootKey == 12);
@@ -188,7 +188,7 @@ TEST_CASE("Automap applies key and velocity roles", "[automap]")
     {
         auto s1 = sourcesFor({"Piano_C4", "Piano"});
         am::Config c1;
-        c1.roles = {R::IGNORE, R::ROOT_KEY};
+        c1.roles = {R::IGNORED, R::ROOT_KEY};
         auto r1 = am::compute(s1, c1);
         REQUIRE(zoneFor(r1, s1, "Piano").problems.size() == 1);
     }
@@ -198,7 +198,7 @@ TEST_CASE("Automap spreads root keys", "[automap]")
 {
     auto src = sourcesFor({"P_C4", "P_E4", "P_C3", "P_G4"});
     am::Config c;
-    c.roles = {R::IGNORE, R::ROOT_KEY_SPREAD};
+    c.roles = {R::IGNORED, R::ROOT_KEY_SPREAD};
     auto r = am::compute(src, c);
     REQUIRE(r.zones.size() == 4);
     // sorted up the keyboard
@@ -218,7 +218,7 @@ TEST_CASE("Automap velocity layers rank their tokens", "[automap]")
 {
     auto src = sourcesFor({"P_C4_ff", "P_C4_pp", "P_C4_mf", "P_D4_ff", "P_D4_pp", "P_D4_mf"});
     am::Config c;
-    c.roles = {R::IGNORE, R::ROOT_KEY_SPREAD, R::VELOCITY_LAYER};
+    c.roles = {R::IGNORED, R::ROOT_KEY_SPREAD, R::VELOCITY_LAYER};
     auto r = am::compute(src, c);
     REQUIRE(r.zones.size() == 6);
     const auto &pp = zoneFor(r, src, "P_C4_pp");
@@ -242,7 +242,7 @@ TEST_CASE("Automap velocity layers rank their tokens", "[automap]")
     {
         auto s1 = sourcesFor({"P_v10", "P_v2", "P_v1"});
         am::Config c1;
-        c1.roles = {R::IGNORE, R::VELOCITY_LAYER};
+        c1.roles = {R::IGNORED, R::VELOCITY_LAYER};
         auto r1 = am::compute(s1, c1);
         REQUIRE(zoneFor(r1, s1, "P_v1").velStart == 1);
         REQUIRE(zoneFor(r1, s1, "P_v10").velEnd == 127);
@@ -254,7 +254,7 @@ TEST_CASE("Automap merges variants", "[automap]")
 {
     auto src = sourcesFor({"Gtr_C4_rr2", "Gtr_C4_rr1", "Gtr_D4_rr1", "Gtr_D4_rr2", "Gtr_D4_rr3"});
     am::Config c;
-    c.roles = {R::IGNORE, R::ROOT_KEY_SPREAD, R::VARIANT};
+    c.roles = {R::IGNORED, R::ROOT_KEY_SPREAD, R::VARIANT};
     auto r = am::compute(src, c);
     REQUIRE(r.zones.size() == 2);
     const auto &c4 = zoneFor(r, src, "Gtr_C4_rr1");
@@ -286,7 +286,7 @@ TEST_CASE("Automap group names regroup zones", "[automap]")
 {
     auto src = sourcesFor({"Hpsi_Lute_C3", "Hpsi_8ft_C3", "Hpsi_Lute_D3", "Hpsi_8ft_D3"});
     am::Config c;
-    c.roles = {R::IGNORE, R::GROUP_NAME, R::ROOT_KEY_SPREAD};
+    c.roles = {R::IGNORED, R::GROUP_NAME, R::ROOT_KEY_SPREAD};
     auto r = am::compute(src, c);
     REQUIRE(r.zones.size() == 4);
     REQUIRE(r.zones[0].groupName == "Lute");
@@ -304,29 +304,29 @@ TEST_CASE("Automap guesses roles", "[automap]")
     SECTION("root, velocity, variant")
     {
         auto g = am::guessRoles(sourcesFor({"Gtr_C4_mf_rr1", "Gtr_D4_ff_rr2", "Gtr_E4_pp_rr1"}), c);
-        REQUIRE(g == std::vector<R>{R::IGNORE, R::ROOT_KEY_SPREAD, R::VELOCITY_LAYER, R::VARIANT});
+        REQUIRE(g == std::vector<R>{R::IGNORED, R::ROOT_KEY_SPREAD, R::VELOCITY_LAYER, R::VARIANT});
     }
     SECTION("two note columns are a range")
     {
         auto g = am::guessRoles(sourcesFor({"S C3 E3", "S F3 A3"}), c);
-        REQUIRE(g == std::vector<R>{R::IGNORE, R::LOW_KEY, R::HIGH_KEY});
+        REQUIRE(g == std::vector<R>{R::IGNORED, R::LOW_KEY, R::HIGH_KEY});
     }
     SECTION("three note columns find the root between the other two")
     {
         auto g =
             am::guessRoles(sourcesFor({"K-C4-A3-E4-vl1", "K-G4-F4-B4-vl2", "K-C5-C5-D5-vl1"}), c);
-        REQUIRE(g ==
-                std::vector<R>{R::IGNORE, R::ROOT_KEY, R::LOW_KEY, R::HIGH_KEY, R::VELOCITY_LAYER});
+        REQUIRE(g == std::vector<R>{R::IGNORED, R::ROOT_KEY, R::LOW_KEY, R::HIGH_KEY,
+                                    R::VELOCITY_LAYER});
     }
     SECTION("a stray name does not hide a note column")
     {
         auto g = am::guessRoles(sourcesFor({"H_C3", "H_D3", "H_E3", "H_noise"}), c);
-        REQUIRE(g == std::vector<R>{R::IGNORE, R::ROOT_KEY_SPREAD});
+        REQUIRE(g == std::vector<R>{R::IGNORED, R::ROOT_KEY_SPREAD});
     }
     SECTION("velocity numbers")
     {
         auto g = am::guessRoles(sourcesFor({"S_C3_v1", "S_C3_v2"}), c);
-        REQUIRE(g == std::vector<R>{R::IGNORE, R::IGNORE, R::VELOCITY_LAYER});
+        REQUIRE(g == std::vector<R>{R::IGNORED, R::IGNORED, R::VELOCITY_LAYER});
     }
 }
 

@@ -77,7 +77,7 @@ struct TokenCard : juce::Component, HasEditor
     void showRoleMenu()
     {
         auto cur = position < screen->config.roles.size() ? screen->config.roles[position]
-                                                          : am::TokenRole::IGNORE;
+                                                          : am::TokenRole::IGNORED;
         auto p = juce::PopupMenu();
         p.addSectionHeader("Token " + std::to_string(position + 1) + " Is");
         p.addSeparator();
@@ -89,7 +89,7 @@ struct TokenCard : juce::Component, HasEditor
                           if (w)
                               w->setRole(pos, r);
                       });
-            if (r == am::TokenRole::IGNORE || r == am::TokenRole::HIGH_KEY ||
+            if (r == am::TokenRole::IGNORED || r == am::TokenRole::HIGH_KEY ||
                 r == am::TokenRole::VELOCITY_LAYER)
                 p.addSeparator();
         }
@@ -430,7 +430,7 @@ struct AutomapContents : juce::Component, HasEditor
         for (size_t i = 0; i < cards.size(); ++i)
         {
             auto r =
-                i < screen->config.roles.size() ? screen->config.roles[i] : am::TokenRole::IGNORE;
+                i < screen->config.roles.size() ? screen->config.roles[i] : am::TokenRole::IGNORED;
             cards[i]->setState(i < previewTokens.size() ? previewTokens[i] : "", r);
         }
 
@@ -598,7 +598,7 @@ void AutomapScreen::setOctaveOffset(int o)
 void AutomapScreen::setRole(size_t position, am::TokenRole r)
 {
     if (config.roles.size() <= position)
-        config.roles.resize(position + 1, am::TokenRole::IGNORE);
+        config.roles.resize(position + 1, am::TokenRole::IGNORED);
     config.roles[position] = r;
     rolesTouched = true;
     recompute();
@@ -731,7 +731,7 @@ void AutomapScreen::recompute()
 
     if (!rolesTouched)
         config.roles = am::guessRoles(sources, config);
-    config.roles.resize(width, am::TokenRole::IGNORE);
+    config.roles.resize(width, am::TokenRole::IGNORED);
 
     result = am::compute(sources, config);
 
@@ -793,7 +793,7 @@ void AutomapScreen::recompute()
         if (withProblems)
             s += "; " + plural(withProblems, "zone") + " with problems";
         auto anyRole = std::any_of(config.roles.begin(), config.roles.end(),
-                                   [](auto r) { return r != am::TokenRole::IGNORE; });
+                                   [](auto r) { return r != am::TokenRole::IGNORED; });
         if (!anyRole)
             s += ". Pick what each token means to place the zones.";
         c->setSummary(s, withProblems > 0);

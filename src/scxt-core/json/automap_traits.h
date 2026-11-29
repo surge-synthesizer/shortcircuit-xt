@@ -78,7 +78,7 @@ SC_STREAMDEF(scxt::engine::automap::Config, SC_FROM({
                      // an unknown role from a newer build reads as ignore
                      auto ok = r >= 0 && r < (int32_t)engine::automap::TokenRole::NUM_ROLES;
                      to.roles.push_back(ok ? (engine::automap::TokenRole)r
-                                           : engine::automap::TokenRole::IGNORE);
+                                           : engine::automap::TokenRole::IGNORED);
                  }
              }));
 } // namespace scxt::json

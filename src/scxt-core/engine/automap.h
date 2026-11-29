@@ -62,7 +62,7 @@ const char *delimiterLabel(int index);
 
 enum class TokenRole : int32_t
 {
-    IGNORE,
+    IGNORED,
     SINGLE_KEY,
     ROOT_KEY,
     ROOT_KEY_SPREAD,
