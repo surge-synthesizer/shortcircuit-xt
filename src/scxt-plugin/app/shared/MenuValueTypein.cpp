@@ -25,6 +25,8 @@
  * https://github.com/surge-synthesizer/shortcircuit-xt
  */
 
+#include <cmath>
+
 #include "MenuValueTypein.h"
 #include "app/SCXTEditor.h"
 
@@ -40,6 +42,13 @@ MenuValueTypeinBase::MenuValueTypeinBase(SCXTEditor *editor)
     textEditor->setIndents(2, 0);
 
     addAndMakeVisible(*textEditor);
+}
+
+void MenuValueTypeinBase::getIdealSize(int &w, int &h)
+{
+    auto ms = editor->themeApplier.menuScale;
+    w = (int)std::round(180 * ms);
+    h = (int)std::round(22 * ms);
 }
 
 void MenuValueTypeinBase::textEditorReturnKeyPressed(juce::TextEditor &ed)
@@ -72,7 +81,9 @@ void MenuValueTypeinBase::setupTextEditorStyle()
     textEditor->setBorder(juce::BorderSize<int>(3));
     textEditor->applyColourToAllText(editor->themeColor(theme::ColorMap::generic_content_high),
                                      true);
-    textEditor->applyFontToAllText(editor->themeApplier.interMediumFor(13), true);
+    textEditor->applyFontToAllText(
+        editor->themeApplier.interMediumFor((int)std::round(13 * editor->themeApplier.menuScale)),
+        true);
 }
 
 juce::Colour MenuValueTypein::getValueColour() const

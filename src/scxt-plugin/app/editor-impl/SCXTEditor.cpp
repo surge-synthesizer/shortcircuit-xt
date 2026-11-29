@@ -95,6 +95,8 @@ SCXTEditor::SCXTEditor(messaging::MessageController &e, infrastructure::Defaults
     setStyle(sst::jucegui::style::StyleSheet::getBuiltInStyleSheet(
         sst::jucegui::style::StyleSheet::EMPTY));
 
+    themeApplier.menuScale =
+        menuScaleFor(defaultsProvider.getUserDefaultValue(infrastructure::menuSize, 0));
     resetColorsFromUserPreferences();
 
     lnf = std::make_unique<sst::jucegui::style::LookAndFeelManager>(this);
@@ -608,6 +610,17 @@ void SCXTEditor::setOmniFlavor(engine::Engine::OmniFlavor of, bool onStartup)
 void SCXTEditor::setOmniFlavorDefault(int f)
 {
     defaultsProvider.updateUserDefaultValue(infrastructure::DefaultKeys::omniFlavor, f);
+}
+
+float SCXTEditor::menuScaleFor(int menuSize) { return menuSize == 1 ? 1.25f : 1.f; }
+
+void SCXTEditor::setMenuSize(int menuSize)
+{
+    defaultsProvider.updateUserDefaultValue(infrastructure::DefaultKeys::menuSize, menuSize);
+    themeApplier.menuScale = menuScaleFor(menuSize);
+    themeApplier.recolorStylesheet(style());
+    setStyle(style());
+    repaint();
 }
 
 void SCXTEditor::setZoomFactor(float zf)

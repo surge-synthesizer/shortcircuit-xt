@@ -40,11 +40,7 @@ struct MenuValueTypeinBase : HasEditor, juce::PopupMenu::CustomComponent, juce::
     std::unique_ptr<juce::TextEditor> textEditor;
     MenuValueTypeinBase(SCXTEditor *editor);
 
-    void getIdealSize(int &w, int &h) override
-    {
-        w = 180;
-        h = 22;
-    }
+    void getIdealSize(int &w, int &h) override;
     void resized() override { textEditor->setBounds(getLocalBounds().reduced(3, 1)); }
 
     void visibilityChanged() override

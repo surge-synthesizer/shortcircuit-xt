@@ -75,6 +75,9 @@ struct ThemeApplier
     juce::Font interLightFor(int ht) const;
     juce::Font anonmyousProRegularFor(int ht) const;
 
+    // multiplies the popup menu font, and with it the menu's row height
+    float menuScale{1.f};
+
     const ColorMap &currentColorMap() const { return *colors; }
     ColorMap &currentColorMap() { return *colors; }
 
