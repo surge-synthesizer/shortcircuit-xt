@@ -162,14 +162,32 @@ jobs:
         with:
           fetch-depth: 5
 
-      - name: Compute SCXT version components
-        id: scxt_version
+      # link the files actually uploaded, so the date and hash match basic-installer.cmake
+      - name: Find nightly asset URLs
+        id: scxt_assets
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          SCXT_DATE=$(date -u +"%Y-%m-%d")
-          VERSION_CHUNK=$(git rev-parse --short HEAD 2>/dev/null || echo "unknownhash")
-          echo "scxt_date=$SCXT_DATE" >> "$GITHUB_OUTPUT"
-          echo "version_chunk=$VERSION_CHUNK" >> "$GITHUB_OUTPUT"
+          base="${{ github.server_url }}/${{ github.repository }}/releases/download/Nightly"
+          names=$(gh release view Nightly --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
+          echo "$names"
+          missing=0
+          pick() {
+            local found
+            found=$(grep -E "$2" <<< "$names" | head -n 1)
+            if [[ -z "$found" ]]; then
+              echo "::error::no Nightly asset matches $2"
+              missing=1
+            fi
+            echo "$1=$base/$found" >> "$GITHUB_OUTPUT"
+          }
+          pick macos '^shortcircuit-xt-macOS-.*\.dmg$'
+          # a digit after win64- / linux- skips the arm64ec and aarch64 builds
+          pick win64 '^shortcircuit-xt-win64-[0-9].*\.exe$'
+          pick win64zip '^shortcircuit-xt-win64-[0-9].*\.zip$'
+          pick linux64 '^shortcircuit-xt-linux-[0-9].*\.zip$'
+          exit $missing
 
       - name: Notify surge-synth-team.org
         env:
@@ -182,10 +200,10 @@ jobs:
           version: ${{ github.ref_name }}
           releases: |
             {
-                "macos": "${{ github.server_url }}/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-macOS-${{ steps.scxt_version.outputs.scxt_date }}-${{ steps.scxt_version.outputs.version_chunk }}.dmg",
-                "win64": "${{ github.server_url }}/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/ShortcircuitXT-${{ steps.scxt_version.outputs.scxt_date }}-${{ steps.scxt_version.outputs.version_chunk }}-Windows-64bit.exe",
-                "win64zip": "${{ github.server_url }}/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/ShortcircuitXT-${{ steps.scxt_version.outputs.scxt_date }}-${{ steps.scxt_version.outputs.version_chunk }}-Windows-64bit.zip",
-                "linux64": "${{ github.server_url }}/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/ShortcircuitXT-${{ steps.scxt_version.outputs.scxt_date }}-${{ steps.scxt_version.outputs.version_chunk }}-Linux.zip",
+                "macos": "${{ steps.scxt_assets.outputs.macos }}",
+                "win64": "${{ steps.scxt_assets.outputs.win64 }}",
+                "win64zip": "${{ steps.scxt_assets.outputs.win64zip }}",
+                "linux64": "${{ steps.scxt_assets.outputs.linux64 }}",
                 "other": "${{ github.server_url }}/surge-synthesizer/shortcircuit-xt/releases/tag/Nightly"
             }
 
