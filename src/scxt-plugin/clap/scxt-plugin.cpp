@@ -25,6 +25,7 @@
  * https://github.com/surge-synthesizer/shortcircuit-xt
  */
 
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cstring>
@@ -326,12 +327,22 @@ SCXTPlugin::process_nonblock(const clap_process *process) SST_CPPUTILS_NONBLOCKI
 #if BUILD_IS_DEBUG
     engine->getMessageController()->threadingChecker.registerAsAudioThread();
 #endif
+    if (process->audio_outputs_count == 0 || !process->audio_outputs)
+    {
+        return CLAP_PROCESS_SLEEP;
+    }
+
     float **out = process->audio_outputs[0].data32;
     auto chans = process->audio_outputs->channel_count;
     if (chans != 2)
     {
         return CLAP_PROCESS_SLEEP;
     }
+
+    // Hosts should hand us a buffer for every port we declare, but some (e.g. qtractor)
+    // only provide the main bus, so never index past what we were actually given.
+    const uint32_t nonMainOutputs =
+        std::min<uint32_t>(scxt::numNonMainPluginOutputs, process->audio_outputs_count - 1);
 
     sst::basic_blocks::modulators::fromClapTransport(engine->transport, process->transport);
     engine->onTransportUpdated();
@@ -444,7 +455,7 @@ SCXTPlugin::process_nonblock(const clap_process *process) SST_CPPUTILS_NONBLOCKI
         // TODO: this can be way more efficient and block wise and stuff
         out[0][s] = main[0][blockPos];
         out[1][s] = main[1][blockPos];
-        for (int i = 0; i < scxt::numNonMainPluginOutputs; ++i)
+        for (uint32_t i = 0; i < nonMainOutputs; ++i)
         {
             float **pout = process->audio_outputs[i + 1].data32;
 
