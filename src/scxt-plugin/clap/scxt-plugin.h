@@ -92,6 +92,11 @@ struct SCXTPlugin : public plugHelper_t, sst::clap_juce_shim::EditorProvider
     std::atomic<uint64_t> nextMainThreadAction{0};
     void onMainThread() noexcept override;
 
+    // qtractor only ever routes the main stereo bus, so there we expose just that one port
+    // (and clap-wrapper then hands qtractor a single stereo VST3 bus it can actually fill).
+    // Decided once in init(), before the host first asks for audio ports.
+    uint32_t numExposedOutputPorts{numPluginOutputs};
+
     bool implementsAudioPorts() const noexcept override { return true; }
     uint32_t audioPortsCount(bool isInput) const noexcept override;
     bool audioPortsInfo(uint32_t index, bool isInput,

@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cctype>
 #include <chrono>
 #include <cstring>
 
@@ -109,6 +110,20 @@ SCXTPlugin::~SCXTPlugin() { engine.reset(nullptr); }
 
 bool SCXTPlugin::init() noexcept
 {
+    // qtractor names itself qtractorClapPlugin / qtractorVst3PluginHost (CLAP-as-VST3) /
+    // qtractor_plugin_scan, and only routes the main bus, so give it just that one.
+    if (auto *hn = _host.host()->name; hn)
+    {
+        std::string hostName{hn};
+        std::transform(hostName.begin(), hostName.end(), hostName.begin(),
+                       [](unsigned char c) { return std::tolower(c); });
+        if (hostName.find("qtractor") != std::string::npos)
+        {
+            numExposedOutputPorts = 1;
+            SCLOG_IF(always, "    qtractor  = exposing main output bus only (host '" << hn << "')");
+        }
+    }
+
     // no extension means a native clap host, so the constructor's guess already holds
     auto *cwh = static_cast<const clap_wrapper_host_information_t *>(
         _host.host()->get_extension(_host.host(), CLAP_WRAPPER_HOST_INFORMATION));
@@ -251,7 +266,7 @@ uint32_t SCXTPlugin::audioPortsCount(bool isInput) const noexcept
     if (isInput)
         return 0;
     else
-        return numPluginOutputs;
+        return numExposedOutputPorts;
 }
 
 bool SCXTPlugin::audioPortsInfo(uint32_t index, bool isInput,
@@ -269,7 +284,7 @@ bool SCXTPlugin::audioPortsInfo(uint32_t index, bool isInput,
         info->channel_count = 2;
         info->port_type = CLAP_PORT_STEREO;
     }
-    else if (index < numPluginOutputs)
+    else if (index < numExposedOutputPorts)
     {
         info->id = 1000 + index - 1;
         info->in_place_pair = CLAP_INVALID_ID;
