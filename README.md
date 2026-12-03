@@ -18,20 +18,16 @@ rebuild a sampler in the spirit of the first two versions of Shortcircuit using
 modern C++ and JUCE. This project, which you are looking at here, is called
 Shortcircuit XT (SCXT) and is underway.
 
-Right now, you can download our alpha version of the
-instrument [here](https://github.com/surge-synthesizer/shortcircuit-xt/releases/tag/Nightly)
+Right now, we hav a mature beta you can download
+[here](https://github.com/surge-synthesizer/shortcircuit-xt/releases/tag/Nightly)
 or you can build it using the instructions below.
 
 ## What Works, and How Can I Help?
 
-Well first, thanks for asking! As we proceed through summer 2023, more and more
-stuff is starting to work, but we have a lot to do to get to a working beta.
-We have a rather complete wireframe of the final product, though, and have made
-quite a few core decisions about selection, mechanics, playback, and more, some of which
-are reflected in the code.
+Well first, thanks for asking! 
 
-If you are going to use the product now, though, many things will be incomplete or
-mysteriously not work. Really the best way to particpate is to join the [surge synth team
+We are really happy with a mature beta we have now and have a path to 1.0. We encourage
+you to try it and  particpate is to join the [surge synth team
 discord](https://discord.gg/RcHTt5M55M)
 and come say hi in the #sc-development channel.
 
