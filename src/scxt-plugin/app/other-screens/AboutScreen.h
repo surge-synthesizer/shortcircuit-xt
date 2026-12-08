@@ -73,6 +73,7 @@ struct AboutScreen : juce::Component, HasEditor
     void resized() override;
 
     void visibilityChanged() override;
+    bool keyPressed(const juce::KeyPress &key) override;
 
     void mouseUp(const juce::MouseEvent &e) override
     {
