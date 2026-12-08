@@ -118,6 +118,8 @@ AboutScreen::AboutScreen(SCXTEditor *e) : HasEditor(e)
     infoFont = editor->themeApplier.interMediumFor(12);
     aboutFont = editor->themeApplier.interMediumFor(18);
 
+    setWantsKeyboardFocus(true);
+
     copyButton = std::make_unique<AboutLink>(editor, "", "Copy Version Info");
     copyButton->onClick = [this]() { copyInfo(); };
     copyButton->displayColor = theme::ColorMap::accent_2a;
@@ -316,6 +318,17 @@ void AboutScreen::visibilityChanged()
         // the host row comes and goes, so the layout has to follow the row count
         resetInfo();
         resized();
+        grabKeyboardFocus();
     }
+}
+
+bool AboutScreen::keyPressed(const juce::KeyPress &key)
+{
+    if (key.getKeyCode() == juce::KeyPress::escapeKey)
+    {
+        setVisible(false);
+        return true;
+    }
+    return false;
 }
 } // namespace scxt::ui::app::other_screens
