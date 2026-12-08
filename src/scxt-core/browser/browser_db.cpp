@@ -68,6 +68,11 @@ void BrowserDB::addRemoveBrowserLocation(const fs::path &p, bool index, bool add
     }
 }
 
+void BrowserDB::reorderBrowserLocations(const std::vector<fs::path> &order)
+{
+    writerWorker->enqueueWorkItem(new WriterWorker::EnQReorderBrowserLocations(order));
+}
+
 void BrowserDB::reindexLocation(const fs::path &p) { scanner->scanPath(p, 0); }
 
 std::vector<std::pair<fs::path, bool>> BrowserDB::getBrowserLocations()
@@ -76,7 +81,7 @@ std::vector<std::pair<fs::path, bool>> BrowserDB::getBrowserLocations()
     std::vector<std::pair<fs::path, bool>> res;
 
     // language=SQL
-    std::string query = "SELECT path FROM BrowserLocations;";
+    std::string query = "SELECT path FROM BrowserLocations ORDER BY id;";
     try
     {
         auto q = SQL::Statement(conn, query);
@@ -99,6 +104,8 @@ int BrowserDB::numberOfJobsOutstanding() const
     std::lock_guard<std::mutex> guard(writerWorker->qLock);
     return writerWorker->pathQ.size();
 }
+
+void BrowserDB::waitUntilIdle() { writerWorker->waitUntilIdle(); }
 
 int BrowserDB::waitForJobsOutstandingComplete(int maxWaitInMS) const
 {

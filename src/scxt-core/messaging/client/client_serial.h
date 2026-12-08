@@ -194,6 +194,7 @@ enum ClientToSerializationMessagesIds
     c2s_reindex_browser_location,
     c2s_request_browser_update, // client asks us to push browser info
     c2s_remove_browser_device_location,
+    c2s_reorder_browser_device_locations,
     c2s_preview_browser_sample,
     c2s_browser_queue_refresh, // this is a "special" message see browser_messages
 

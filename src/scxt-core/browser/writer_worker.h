@@ -30,6 +30,7 @@
 
 #define TRACE_DB 0
 
+#include <algorithm>
 #include "sql_support.h"
 #include "utils.h"
 #include "messaging/messaging.h"
@@ -111,6 +112,13 @@ CREATE TABLE IF NOT EXISTS BrowserLocations (
         {
         }
         void go(WriterWorker &w) override { w.addRemoveBrowserLocation(path, index, add); }
+    };
+
+    struct EnQReorderBrowserLocations : public EnQAble
+    {
+        std::vector<fs::path> order;
+        explicit EnQReorderBrowserLocations(const std::vector<fs::path> &o) : order(o) {}
+        void go(WriterWorker &w) override { w.reorderBrowserLocations(order); }
     };
 
     struct EnQAddSampleInfo : public EnQAble
@@ -552,6 +560,70 @@ CREATE TABLE IF NOT EXISTS BrowserLocations (
             RAISE_ERROR_FROM_WORKER(mc, "Browser Database Error",
                                     std::string("Unable to ") + (add ? "add" : "remove") +
                                         " browser location '" + m.u8string() + "'. " + e.what());
+        }
+    }
+
+    // row order is the favorites order; paths not in the list keep theirs, after the listed ones
+    void reorderBrowserLocations(const std::vector<fs::path> &order)
+    {
+        auto exec = [this](const char *q) {
+            if (sqlite3_exec(dbh, q, nullptr, nullptr, nullptr) != SQLITE_OK)
+                throw SQL::Exception(dbh);
+        };
+
+        try
+        {
+            // a failure part way must not lose favorites, so this rolls back on its own
+            exec("SAVEPOINT reorderLocations");
+            try
+            {
+                std::vector<std::pair<std::string, int>> rows;
+                {
+                    auto q = SQL::Statement(
+                        dbh, "SELECT path, isIndexed FROM BrowserLocations ORDER BY id");
+                    while (q.step())
+                        rows.emplace_back(q.col_str(0), q.col_int(1));
+                    q.finalize();
+                }
+
+                std::vector<std::pair<std::string, int>> sorted;
+                for (const auto &o : order)
+                {
+                    auto u = o.u8string();
+                    auto it = std::find_if(rows.begin(), rows.end(),
+                                           [&u](const auto &r) { return r.first == u; });
+                    if (it != rows.end())
+                    {
+                        sorted.push_back(*it);
+                        rows.erase(it);
+                    }
+                }
+                sorted.insert(sorted.end(), rows.begin(), rows.end());
+
+                exec("DELETE FROM BrowserLocations");
+                for (const auto &[pth, idx] : sorted)
+                {
+                    auto ins = SQL::Statement(
+                        dbh,
+                        "INSERT INTO BrowserLocations (\"path\", \"isIndexed\") VALUES (?1, ?2)");
+                    ins.bind(1, pth);
+                    ins.bind(2, idx);
+                    ins.step();
+                    ins.finalize();
+                }
+                exec("RELEASE reorderLocations");
+            }
+            catch (const SQL::Exception &)
+            {
+                sqlite3_exec(dbh, "ROLLBACK TO reorderLocations", nullptr, nullptr, nullptr);
+                sqlite3_exec(dbh, "RELEASE reorderLocations", nullptr, nullptr, nullptr);
+                throw;
+            }
+        }
+        catch (const SQL::Exception &e)
+        {
+            RAISE_ERROR_FROM_WORKER(mc, "Browser Database Error",
+                                    std::string("Unable to reorder favorites. ") + e.what());
         }
     }
 
