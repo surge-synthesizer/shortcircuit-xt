@@ -96,6 +96,9 @@ struct Browser
     std::vector<indexedRootPath_t> getRootPathsForDeviceView() const;
     void addRootPathForDeviceView(const fs::path &, bool indexed, messaging::MessageController &);
     void removeRootPathForDeviceView(const fs::path &, messaging::MessageController &);
+    // favorites not named keep their place after the named ones
+    void reorderRootPathsForDeviceView(const std::vector<fs::path> &,
+                                       messaging::MessageController &);
     void reindexLocation(const fs::path &);
 
     /*

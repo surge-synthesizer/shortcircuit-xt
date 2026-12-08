@@ -75,6 +75,18 @@ inline void doRemoveBrowserDeviceLocation(const fs::path &p, const engine::Engin
 CLIENT_TO_SERIAL(RemoveBrowserDeviceLocation, c2s_remove_browser_device_location, std::string,
                  doRemoveBrowserDeviceLocation(fs::path(fs::u8path(payload)), engine, cont));
 
+inline void doReorderBrowserDeviceLocations(const std::vector<std::string> &pl,
+                                            const engine::Engine &engine, MessageController &cont)
+{
+    std::vector<fs::path> order;
+    order.reserve(pl.size());
+    for (const auto &p : pl)
+        order.push_back(fs::path(fs::u8path(p)));
+    engine.getBrowser()->reorderRootPathsForDeviceView(order, cont);
+}
+CLIENT_TO_SERIAL(ReorderBrowserDeviceLocations, c2s_reorder_browser_device_locations,
+                 std::vector<std::string>, doReorderBrowserDeviceLocations(payload, engine, cont));
+
 using browserQueueRefreshPayload_t = std::pair<int32_t, int32_t>;
 inline void doBrowserQueueRefresh(browserQueueRefreshPayload_t payload,
                                   const engine::Engine &engine)

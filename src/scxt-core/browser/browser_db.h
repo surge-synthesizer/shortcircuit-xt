@@ -50,6 +50,7 @@ struct BrowserDB
 
     void writeDebugMessage(const std::string &);
     void addRemoveBrowserLocation(const fs::path &, bool index, bool add);
+    void reorderBrowserLocations(const std::vector<fs::path> &);
     void reindexLocation(const fs::path &);
 
     template <typename T> void addClientToSerialCallback(const T &);
@@ -58,6 +59,8 @@ struct BrowserDB
 
     int numberOfJobsOutstanding() const;
     int waitForJobsOutstandingComplete(int maxWaitInMS) const;
+    // returns once every queued write has committed; for tests
+    void waitUntilIdle();
 
     void scanToUpdateSamples();
 

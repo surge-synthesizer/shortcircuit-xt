@@ -83,7 +83,7 @@ struct TempPane : HasEditor, juce::Component
     }
 };
 
-struct DriveArea : juce::Component, HasEditor
+struct DriveArea : juce::Component, HasEditor, juce::DragAndDropTarget
 {
     struct DriveAreaRow : juce::Component
     {
@@ -136,6 +136,9 @@ struct DriveArea : juce::Component, HasEditor
         }
 
         void mouseDown(const juce::MouseEvent &e) override;
+        void mouseDrag(const juce::MouseEvent &e) override;
+        void mouseUp(const juce::MouseEvent &e) override;
+        bool isDragging{false};
 
         void showPopup()
         {
@@ -241,6 +244,37 @@ struct DriveArea : juce::Component, HasEditor
     // indices into browserPane->roots of the rows the filter shows
     std::vector<size_t> visibleRoots;
     void refreshRows();
+
+    // the list rows holding favorites, as [first, end); only these reorder
+    std::pair<uint32_t, uint32_t> favoriteRows() const;
+    // a drop slot is the list row the dragged favorite would land in front of
+    std::optional<uint32_t> dragSlot;
+    void updateDragSlot(juce::Point<int> pos);
+    void dropFavorite(uint32_t fromRow);
+    void paintOverChildren(juce::Graphics &g) override;
+
+    // our own rows only, so the drag lands here rather than snapping back
+    DriveAreaRow *favoriteRowFrom(const SourceDetails &sd) const
+    {
+        auto *row = dynamic_cast<DriveAreaRow *>(sd.sourceComponent.get());
+        return row && row->driveArea == this ? row : nullptr;
+    }
+    bool isInterestedInDragSource(const SourceDetails &sd) override
+    {
+        return favoriteRowFrom(sd) != nullptr;
+    }
+    void itemDragMove(const SourceDetails &sd) override { updateDragSlot(sd.localPosition); }
+    void itemDragExit(const SourceDetails &) override
+    {
+        dragSlot.reset();
+        repaint();
+    }
+    void itemDropped(const SourceDetails &sd) override
+    {
+        updateDragSlot(sd.localPosition);
+        if (auto *row = favoriteRowFrom(sd))
+            dropFavorite(row->listRow);
+    }
 
     ~DriveArea() {}
 
@@ -594,10 +628,108 @@ void DriveArea::DriveAreaRow::mouseDown(const juce::MouseEvent &e)
     }
 }
 
+void DriveArea::DriveAreaRow::mouseDrag(const juce::MouseEvent &e)
+{
+    auto *bp = driveArea->browserPane;
+    if (isDragging || e.mods.isPopupMenu() || rootIndex >= bp->roots.size() ||
+        std::get<2>(bp->roots[rootIndex]) != browser::Browser::RootKind::FAVORITE ||
+        e.getDistanceFromDragStart() < 4)
+        return;
+    if (auto *container = juce::DragAndDropContainer::findParentDragContainerFor(this))
+    {
+        isDragging = true;
+        container->startDragging("Drive Favorite Row", this);
+    }
+}
+
+void DriveArea::DriveAreaRow::mouseUp(const juce::MouseEvent &) { isDragging = false; }
+
+std::pair<uint32_t, uint32_t> DriveArea::favoriteRows() const
+{
+    auto n = (uint32_t)visibleRoots.size();
+    uint32_t b{n}, en{n};
+    for (uint32_t r = 0; r < n; ++r)
+    {
+        if (std::get<2>(browserPane->roots[visibleRoots[r]]) ==
+            browser::Browser::RootKind::FAVORITE)
+        {
+            if (b == n)
+                b = r;
+            en = r + 1;
+        }
+    }
+    return {b, en};
+}
+
+void DriveArea::updateDragSlot(juce::Point<int> pos)
+{
+    auto &vp = listView->viewPort;
+    auto vpos = vp->getLocalPoint(this, pos);
+    vp->autoScroll(vpos.x, vpos.y, 18, 6);
+
+    auto rh = (int)listView->getRowHeight();
+    auto [b, en] = favoriteRows();
+    auto r = (int)std::round((float)(vpos.y + vp->getViewPositionY()) / rh);
+    std::optional<uint32_t> slot = (uint32_t)std::clamp(r, (int)b, (int)en);
+    if (slot != dragSlot)
+    {
+        dragSlot = slot;
+        repaint();
+    }
+}
+
+void DriveArea::dropFavorite(uint32_t fromRow)
+{
+    auto slot = dragSlot;
+    dragSlot.reset();
+    repaint();
+
+    if (!slot || *slot == fromRow || *slot == fromRow + 1)
+        return;
+    auto [b, en] = favoriteRows();
+    if (fromRow < b || fromRow >= en)
+        return;
+
+    std::vector<browser::Browser::indexedRootPath_t> favs;
+    for (auto r = b; r < en; ++r)
+        favs.push_back(browserPane->roots[visibleRoots[r]]);
+    auto moving = favs[fromRow - b];
+    favs.erase(favs.begin() + (fromRow - b));
+    auto to = *slot - b - (*slot > fromRow ? 1 : 0);
+    favs.insert(favs.begin() + to, moving);
+
+    // reorder locally so the list doesn't flicker back before the database answers
+    std::vector<std::string> order;
+    for (size_t i = 0; i < favs.size(); ++i)
+    {
+        browserPane->roots[visibleRoots[b + i]] = favs[i];
+        order.push_back(std::get<0>(favs[i]).u8string());
+    }
+    refreshRows();
+
+    namespace cmsg = scxt::messaging::client;
+    sendToSerialization(cmsg::ReorderBrowserDeviceLocations(order));
+}
+
+void DriveArea::paintOverChildren(juce::Graphics &g)
+{
+    if (!dragSlot.has_value())
+        return;
+    auto lb = listView->getBounds();
+    auto y = lb.getY() + (int)(*dragSlot * listView->getRowHeight()) -
+             listView->viewPort->getViewPositionY();
+    g.saveState();
+    g.reduceClipRegion(lb);
+    g.setColour(editor->themeColor(theme::ColorMap::accent_1a));
+    g.fillRect(lb.getX(), y - 1, lb.getWidth(), 2);
+    g.restoreState();
+}
+
 void DriveArea::refreshRows()
 {
-    // selection is by list row, so it goes stale when the rows change; this clears it
+    // selection and a drop slot are by list row, so both go stale when the rows change
     listView->setSelectionMode(jcmp::ListView::SINGLE_SELECTION);
+    dragSlot.reset();
 
     using rk = browser::Browser::RootKind;
     visibleRoots.clear();

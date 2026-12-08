@@ -202,6 +202,13 @@ void Browser::removeRootPathForDeviceView(const fs::path &p, messaging::MessageC
     browserDb.addClientToSerialCallback(messaging::client::RequestBrowserUpdate{true});
 }
 
+void Browser::reorderRootPathsForDeviceView(const std::vector<fs::path> &order,
+                                            messaging::MessageController &mc)
+{
+    browserDb.reorderBrowserLocations(order);
+    browserDb.addClientToSerialCallback(messaging::client::RequestBrowserUpdate{true});
+}
+
 void Browser::reindexLocation(const fs::path &p) { browserDb.reindexLocation(p); }
 
 std::vector<sample::compound::CompoundElement> Browser::expandForBrowser(const fs::path &p)
