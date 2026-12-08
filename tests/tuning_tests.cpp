@@ -495,6 +495,13 @@ struct RetunedGroup
         group->resetPolyAndPlaymode(*eng);
     }
 
+    void resolveZonesByKey()
+    {
+        eng->runtimeConfig.tuningZoneResolution =
+            scxt::engine::Engine::TuningZoneResolution::RESOLVE_KEY;
+        eng->resetTuningFromRuntimeConfig();
+    }
+
     void noteOn(int key) { eng->processNoteOnEvent(0, 0, key, -1, 1.f, 0.f); }
     void noteOff(int key) { eng->processNoteOffEvent(0, 0, key, -1, 0.f); }
 
@@ -666,4 +673,181 @@ TEST_CASE("Skip tuning for part - retuner ignores the scale when forced", "[tuni
     REQUIRE(retuner.offsetKeyBy(0, 66, true) == Approx(0.f));
     REQUIRE(retuner.getRepetitionInterval() == 6);
     REQUIRE(retuner.getRepetitionInterval(true) == 12);
+}
+
+/*
+ * GH #468. Under 6-EDO key 66 sounds 72. Resolving by tuned pitch plays the zone on 72
+ * barely retuned; resolving by key plays the zone on 66 retuned up a whole six semitones.
+ * Either way the same pitch comes out.
+ */
+namespace
+{
+struct SplitAt66And72 : RetunedGroup
+{
+    scxt::engine::Zone *zoneOn66{nullptr}, *zoneOn72{nullptr};
+
+    SplitAt66And72() : RetunedGroup(scxt::engine::Group::PlayMode::POLY, stretchedScale())
+    {
+        auto &part = *eng->getPatch()->getPart(0);
+        group->getZone(0)->mapping.keyboardRange = {66, 66};
+        addBlankZoneToGroup(part, 0, 72, 72);
+        zoneOn66 = group->getZone(0).get();
+        zoneOn72 = group->getZone(1).get();
+    }
+};
+} // namespace
+
+TEST_CASE("Zone resolution - by default the tuned pitch picks the zone", "[tuning]")
+{
+    SplitAt66And72 t;
+    REQUIRE(t.eng->runtimeConfig.tuningZoneResolution ==
+            scxt::engine::Engine::TuningZoneResolution::RESOLVE_TUNED_PITCH);
+
+    t.noteOn(66);
+    auto *v = t.soleVoice();
+    REQUIRE(v != nullptr);
+    CHECK(v->zone == t.zoneOn72);
+    CHECK((int)v->key == 72);
+    CHECK(v->pitchFloat == Approx(sixEdoPitch(66)).margin(1e-3));
+}
+
+TEST_CASE("Zone resolution - by key the played key picks the zone", "[tuning]")
+{
+    SplitAt66And72 t;
+    t.resolveZonesByKey();
+
+    t.noteOn(66);
+    auto *v = t.soleVoice();
+    REQUIRE(v != nullptr);
+    CHECK(v->zone == t.zoneOn66);
+    CHECK((int)v->key == 66);
+    CHECK(v->pitchFloat == Approx(sixEdoPitch(66)).margin(1e-3));
+
+    // 72 is now its own key, sounding 84, and the zone on 72 is the one that plays it
+    t.noteOff(66);
+    t.noteOn(72);
+    v = t.soleVoice();
+    REQUIRE(v != nullptr);
+    CHECK(v->zone == t.zoneOn72);
+    CHECK(v->pitchFloat == Approx(sixEdoPitch(72)).margin(1e-3));
+}
+
+TEST_CASE("Zone resolution - by key sounds the same pitches as by tuned pitch", "[tuning]")
+{
+    RetunedGroup byPitch{scxt::engine::Group::PlayMode::POLY, stretchedScale()};
+    RetunedGroup byKey{scxt::engine::Group::PlayMode::POLY, stretchedScale()};
+    byKey.resolveZonesByKey();
+
+    for (auto k : {48, 58, 61, 66, 70, 75})
+    {
+        INFO("key " << k);
+        CHECK(byPitch.pitchFor(k) == Approx(sixEdoPitch(k)).margin(1e-3));
+        byPitch.noteOff(k);
+
+        CHECK(byKey.pitchFor(k) == Approx(sixEdoPitch(k)).margin(1e-3));
+        CHECK((int)byKey.soleVoice()->key == k);
+        byKey.noteOff(k);
+    }
+}
+
+TEST_CASE("Zone resolution - a 12-TET part ignores it", "[tuning]")
+{
+    RetunedGroup t{scxt::engine::Group::PlayMode::POLY, stretchedScale()};
+    t.eng->getPatch()->getPart(0)->configuration.force12TET = true;
+    t.resolveZonesByKey();
+
+    CHECK(t.pitchFor(66) == Approx(66).margin(1e-3));
+    CHECK((int)t.soleVoice()->key == 66);
+}
+
+TEST_CASE("Zone resolution - a legato move stays on the played key", "[tuning][legato]")
+{
+    RetunedGroup legato{scxt::engine::Group::PlayMode::LEGATO, stretchedScale()};
+    legato.resolveZonesByKey();
+
+    const std::vector<int> phrase{61, 66, 63, 70, 58};
+    for (auto k : phrase)
+    {
+        INFO("key " << k);
+        CHECK(legato.pitchFor(k) == Approx(sixEdoPitch(k)).margin(1e-3));
+        CHECK((int)legato.soleVoice()->key == k);
+    }
+}
+
+TEST_CASE("Zone resolution - a legato glide starts from the tuned pitch", "[tuning][legato]")
+{
+    // by key the move from 61 to 66 is five keys but ten semitones; the glide must span ten
+    for (auto byKey : {false, true})
+    {
+        INFO("byKey " << byKey);
+        RetunedGroup legato{scxt::engine::Group::PlayMode::LEGATO, stretchedScale()};
+        if (byKey)
+            legato.resolveZonesByKey();
+        legato.group->outputInfo.glideTime = 0.3f;
+        legato.eng->processAudio();
+
+        legato.noteOn(61);
+        auto *v = legato.soleVoice();
+        REQUIRE(v != nullptr);
+        REQUIRE(v->pitchFloat == Approx(sixEdoPitch(61)).margin(1e-3));
+
+        legato.noteOn(66);
+        REQUIRE(legato.soleVoice() == v);
+        REQUIRE(v->inGlide);
+        CHECK(v->glideSemitones == Approx(sixEdoPitch(61) - sixEdoPitch(66)).margin(1e-3));
+    }
+}
+
+TEST_CASE("Zone resolution - applies through the real message pipe", "[tuning]")
+{
+    using TZ = scxt::engine::Engine::TuningZoneResolution;
+    scxt::clients::console_ui::ConsoleHarness th;
+    REQUIRE(th.start());
+    REQUIRE(th.engine);
+
+    th.sendToSerialization(scxt::messaging::client::SetSclKbm({stretchedScale(), ""}));
+    th.sync();
+    REQUIRE(th.engine->midikeyRetuner.remapKeyTo(0, 66) == 72);
+
+    th.sendToSerialization(scxt::messaging::client::SetTuningMode(
+        {scxt::engine::Engine::TuningMode::SCL_KBM, TZ::RESOLVE_KEY}));
+    th.sync();
+    REQUIRE(th.engine->runtimeConfig.tuningZoneResolution == TZ::RESOLVE_KEY);
+    REQUIRE(th.engine->midikeyRetuner.remapKeyTo(0, 66) == 66);
+    REQUIRE(th.engine->midikeyRetuner.offsetKeyBy(0, 66) == Approx(6.f).margin(1e-4));
+
+    th.sendToSerialization(scxt::messaging::client::SetTuningMode(
+        {scxt::engine::Engine::TuningMode::SCL_KBM, TZ::RESOLVE_TUNED_PITCH}));
+    th.sync();
+    REQUIRE(th.engine->midikeyRetuner.remapKeyTo(0, 66) == 72);
+}
+
+TEST_CASE("Zone resolution - survives a DAW state round trip", "[tuning]")
+{
+    using TZ = scxt::engine::Engine::TuningZoneResolution;
+    std::string saved;
+    {
+        std::unique_ptr<scxt::engine::Engine> eng(makeEngine());
+        auto bg = eng->getMessageController()->threadingChecker.bypassChecksInScope();
+
+        eng->dawExtraState.sclContents = stretchedScale();
+        std::string err;
+        REQUIRE(eng->applySclKbmFromDawExtraState(err));
+        eng->runtimeConfig.tuningMode = scxt::engine::Engine::TuningMode::SCL_KBM;
+        eng->runtimeConfig.tuningZoneResolution = TZ::RESOLVE_KEY;
+        eng->resetTuningFromRuntimeConfig();
+
+        auto sg = scxt::engine::Engine::StreamGuard(scxt::engine::Engine::FOR_DAW);
+        saved = scxt::json::streamEngineState(*eng);
+    }
+
+    std::unique_ptr<scxt::engine::Engine> reloaded(makeEngine());
+    {
+        auto bg = reloaded->getMessageController()->threadingChecker.bypassChecksInScope();
+        scxt::json::unstreamEngineState(*reloaded, saved);
+    }
+
+    REQUIRE(reloaded->runtimeConfig.tuningZoneResolution == TZ::RESOLVE_KEY);
+    REQUIRE(reloaded->midikeyRetuner.remapKeyTo(0, 66) == 66);
+    REQUIRE(reloaded->midikeyRetuner.offsetKeyBy(0, 66) == Approx(6.f).margin(1e-4));
 }

@@ -129,7 +129,8 @@ struct alignas(16) Voice : MoveableOnly<Voice>,
                           0.f, 1.f);
     }
 
-    void initiateGlide(uint8_t newKey)
+    // from and to are tuned keys, so the glide spans the retune as well as the key change
+    void initiateGlide(float fromTunedKey, float toTunedKey)
     {
         if (effectiveGlideTime() <= 0.f)
         {
@@ -138,7 +139,7 @@ struct alignas(16) Voice : MoveableOnly<Voice>,
         }
         // If already gliding, start from the current sounding pitch, not the target key
         float currentOffset = inGlide ? glideSemitones * (1.f - glideProgress) : 0.f;
-        glideSemitones = (float)key + currentOffset - (float)newKey;
+        glideSemitones = fromTunedKey + currentOffset - toTunedKey;
         glideProgress = 0.f;
         inGlide = true;
     }

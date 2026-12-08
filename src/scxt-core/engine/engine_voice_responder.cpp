@@ -420,17 +420,22 @@ void Engine::VoiceManagerResponder::retuneVoiceToKey(VMConfig::voice_t *v, uint1
                                                      uint16_t key, bool glide)
 {
     const auto &part = *v->zone->parentGroup->parentPart;
+    auto &retuner = engine.midikeyRetuner;
+    auto force12 = part.configuration.force12TET;
     auto kt = part.configuration.transpose + part.getChannelBasedTransposition(channel);
-    auto remapped =
-        engine.midikeyRetuner.remapKeyTo(channel, key, part.configuration.force12TET) + kt;
+    auto remapped = retuner.remapKeyTo(channel, key, force12) + kt;
+    auto original = key + kt;
+    auto retuning = retuner.retuningForRemappedKey(channel, remapped, original, force12);
 
-    // glide runs in the remapped key space, the same one v->key lives in
+    // a key-resolved retune can be many semitones, so glide in tuned pitch, not key
     if (glide)
-        v->initiateGlide(remapped);
+        v->initiateGlide(v->key + v->retuningForKeyAtAttack, remapped + retuning);
     else
         v->cancelGlide();
     v->key = remapped;
-    v->originalMidiKey = key + kt;
+    v->originalMidiKey = original;
+    // a legato move is the note-on that MTS note-on mode samples the tuning at
+    v->retuningForKeyAtAttack = retuning;
     v->keyChangedInLegatoModeTrigger = 1.f;
     v->calculateVoicePitch();
 }
