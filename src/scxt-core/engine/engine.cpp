@@ -2548,6 +2548,9 @@ void Engine::resetTuningFromRuntimeConfig()
         midikeyRetuner.setTuningMode(tuning::MidikeyRetuner::SCL_KBM);
         break;
     }
+
+    midikeyRetuner.setResolveZonesByKey(runtimeConfig.tuningZoneResolution ==
+                                        TuningZoneResolution::RESOLVE_KEY);
 }
 
 bool Engine::applySclKbmFromDawExtraState(std::string &errorOut)

@@ -372,6 +372,23 @@ void SCXTEditor::addTuningMenu(juce::PopupMenu &p, bool addTitle)
                    });
     p.addSubMenu("SCL/KBM", sclKbm);
 
+    using TZ = engine::Engine::TuningZoneResolution;
+    auto resolutionItem = [st, w = juce::Component::SafePointer(this)](TZ z) {
+        return [st, w, z]() {
+            if (w)
+            {
+                auto s = st;
+                s.second = z;
+                w->sendToSerialization(cmsg::SetTuningMode(s));
+            }
+        };
+    };
+    p.addSectionHeader("Zone Selection");
+    p.addItem("Zone Nearest Tuned Pitch", true, st.second == TZ::RESOLVE_TUNED_PITCH,
+              resolutionItem(TZ::RESOLVE_TUNED_PITCH));
+    p.addItem("Zone at Played Key, Retuned", true, st.second == TZ::RESOLVE_KEY,
+              resolutionItem(TZ::RESOLVE_KEY));
+
     // Both MTS continuous and SCL/KBM retune per block, so the tuning-aware paths apply
     auto continuousTuning = st.first == TM::MTS_CONTINOUS || st.first == TM::SCL_KBM;
 

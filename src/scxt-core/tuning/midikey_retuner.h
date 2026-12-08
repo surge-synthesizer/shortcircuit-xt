@@ -62,6 +62,10 @@ struct MidikeyRetuner
 
     void setTuningMode(TuningMode);
 
+    // zones resolve on the key pressed, carrying the whole retune as pitch
+    bool resolveZonesByKey{false};
+    void setResolveZonesByKey(bool b) { resolveZonesByKey = b; }
+
     /*
      * Audio thread. Copies by value; the caller owns the parse.
      */
@@ -83,7 +87,8 @@ struct MidikeyRetuner
     /*
      * We decompose offsetKeyBy into remapKeyTo and retuneRemappedKey
      * so we can find the appropriate key then retune it. This is just an
-     * int part and frac part really.
+     * int part and frac part really, unless resolveZonesByKey is set, when
+     * remapKeyTo is the identity and the retune carries the whole offset.
      */
     int remapKeyTo(int channel, int key, bool force12TET = false);
     float retuningForRemappedKey(int channel, int key, int preRemappedKey, bool force12TET = false);

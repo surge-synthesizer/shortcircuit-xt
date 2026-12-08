@@ -117,6 +117,8 @@ void MidikeyRetuner::clearSCLKBM()
 
 int MidikeyRetuner::remapKeyTo(int channel, int key, bool force12TET)
 {
+    if (resolveZonesByKey)
+        return key;
     return (int)std::round(offsetKeyBy(channel, key, force12TET) + key);
 }
 
