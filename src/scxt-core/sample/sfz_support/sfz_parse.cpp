@@ -407,7 +407,7 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
         return false;
     };
 
-    auto readUntilEndOfKey = [&](auto from, bool isSample) -> std::pair<std::string, int> {
+    auto readUntilEndOfKey = [&](auto from, bool isPath) -> std::pair<std::string, int> {
         std::ostringstream oss;
         std::string tmp;
         auto mightBeOpcode{false};
@@ -424,7 +424,7 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
             {
                 return {oss.str(), from};
             }
-            else if (c == '/' && (!isSample || cn == '/'))
+            else if (c == '/' && (!isPath || cn == '/'))
             {
                 return {oss.str(), from};
             }
@@ -500,7 +500,8 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
             else if (lookAheadForOpcode(cp, opcode))
             {
                 cp += opcode.size() + 1;
-                auto [key, pos] = readUntilEndOfKey(cp, opcode == "sample");
+                auto [key, pos] =
+                    readUntilEndOfKey(cp, opcode == "sample" || opcode == "default_path");
                 cp = pos - 1;
                 OpCode oc;
                 oc.name = opcode;
