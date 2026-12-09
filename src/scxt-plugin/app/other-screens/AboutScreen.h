@@ -93,7 +93,7 @@ struct AboutScreen : juce::Component, HasEditor
             juce::URL("https://github.com/surge-synthesizer/shortcircuit-xt")
                 .launchInDefaultBrowser();
         },
-        []() { juce::URL("https://discord.gg/aFQDdMV").launchInDefaultBrowser(); },
+        []() { juce::URL("https://discord.gg/spGANHw").launchInDefaultBrowser(); },
         []() {
             juce::URL("https://www.gnu.org/licenses/gpl-3.0-standalone.html")
                 .launchInDefaultBrowser();
