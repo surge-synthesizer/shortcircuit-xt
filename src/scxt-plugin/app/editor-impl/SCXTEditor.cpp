@@ -281,7 +281,7 @@ void SCXTEditor::resized()
     if (playScreen->isVisible())
         playScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
     if (aboutScreen->isVisible())
-        aboutScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
+        aboutScreen->setBounds(0, 0, edWidth, edHeight);
     if (logScreen->isVisible())
         logScreen->setBounds(0, headerHeight, edWidth, edHeight - headerHeight);
     if (tuningScreen->isVisible())
