@@ -280,6 +280,29 @@ default_path= // relative path of your samples
         REQUIRE(res[1].second[0].value == "foo/bar/y.wav");
     }
 
+    SECTION("default_path keeps its slashes and spaces")
+    {
+        auto p = scxt::sfz_support::SFZParser();
+
+        std::string anSFZ = "<control>\n"
+                            "default_path=../Samples/Grand Piano/\n"
+                            "\n"
+                            "label_cc7=Vol\n"
+                            "<control>default_path=a/b c/ // trailing comment\n"
+                            "<control>default_path= // empty\n";
+
+        auto res = p.parse(anSFZ);
+        REQUIRE(res.size() == 3);
+        REQUIRE(res[0].second.size() == 2);
+        REQUIRE(res[0].second[0].name == "default_path");
+        REQUIRE(res[0].second[0].value == "../Samples/Grand Piano/");
+        REQUIRE(res[0].second[1].value == "Vol");
+        REQUIRE(res[1].second.size() == 1);
+        REQUIRE(res[1].second[0].value == "a/b c/");
+        REQUIRE(res[2].second.size() == 1);
+        REQUIRE(res[2].second[0].value.empty());
+    }
+
     SECTION("From The Wrench")
     {
         auto p = scxt::sfz_support::SFZParser();
