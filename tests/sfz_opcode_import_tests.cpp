@@ -27,6 +27,11 @@
 
 #include "sfz_test_support.h"
 #include "engine/group.h"
+#include "modulation/voice_matrix.h"
+
+#include <algorithm>
+#include <cmath>
+#include <tuple>
 
 using namespace scxt::sfztest;
 namespace eng = scxt::engine;
@@ -348,4 +353,205 @@ TEST_CASE("SFZ master opcodes are inherited", "[importer][sfz]")
 
     CHECK(zoneAt(f, 0, 0).mapping.pitchOffset == Approx(12.f));
     CHECK(zoneAt(f, 1, 0).mapping.pitchOffset == Approx(0.f));
+}
+
+namespace
+{
+using VMEnd = scxt::voice::modulation::MatrixEndpoints;
+
+std::vector<const scxt::voice::modulation::Matrix::RoutingTable::Routing *>
+activeRoutes(const eng::Zone &z)
+{
+    std::vector<const scxt::voice::modulation::Matrix::RoutingTable::Routing *> res;
+    for (const auto &row : z.routingTable.routes)
+        if (row.active && row.source.has_value() && row.target.has_value())
+            res.push_back(&row);
+    return res;
+}
+} // namespace
+
+TEST_CASE("SFZ header volumes and tunings stack", "[importer][sfz]")
+{
+    const std::string sfz = R"(
+<master> master_volume=-3 master_tune=10
+<group> group_volume=-5 group_tune=20
+<region> sample=a.wav volume=-2 tune=30
+)";
+    auto p = buildSfz("header_volume", sfz, {{"a.wav", 1000}});
+
+    Fixture f;
+    f.load(p);
+
+    CHECK(f.onlyZone().mapping.amplitude == Approx(-10.f));
+    CHECK(f.onlyZone().mapping.pitchOffset == Approx(0.6f));
+}
+
+TEST_CASE("SFZ amplitude", "[importer][sfz]")
+{
+    SECTION("percentage becomes dB")
+    {
+        auto p = buildSfz("amplitude_pct", "<region> sample=a.wav amplitude=50 volume=-1\n",
+                          {{"a.wav", 1000}});
+        Fixture f;
+        f.load(p);
+        CHECK(f.onlyZone().mapping.amplitude == Approx(-1.f + 20.f * std::log10(0.5f)));
+    }
+    SECTION("negative percentage sets the level of its magnitude")
+    {
+        auto p =
+            buildSfz("amplitude_neg", "<region> sample=a.wav amplitude=-25\n", {{"a.wav", 1000}});
+        Fixture f;
+        f.load(p);
+        CHECK(f.onlyZone().mapping.amplitude == Approx(20.f * std::log10(0.25f)));
+    }
+    SECTION("zero that can be modified by a CC keeps the region")
+    {
+        auto p =
+            buildSfz("amplitude_zero_cc",
+                     "<region> sample=a.wav amplitude=0 amplitude_oncc11=100\n", {{"a.wav", 1000}});
+        Fixture f;
+        f.load(p);
+        f.onlyZone();
+    }
+    SECTION("zero with nothing to modify it drops the region")
+    {
+        const std::string sfz = R"(
+<group> key=60
+<region> sample=a.wav
+<region> sample=b.wav amplitude=0
+)";
+        auto p = buildSfz("amplitude_zero", sfz, {{"a.wav", 1000}, {"b.wav", 1000}});
+        Fixture f;
+        f.load(p);
+        f.onlyZone();
+    }
+}
+
+TEST_CASE("SFZ opcode aliases import intro their equivalent v2 names", "[importer][sfz]")
+{
+    auto routesFor = [](const std::string &stem, const std::string &sfzText) {
+        auto p = buildSfz(stem, sfzText, {{"a.wav", 1000}});
+        Fixture f;
+        f.load(p);
+        std::vector<std::tuple<VMEnd::SR, VMEnd::TG, float>> res;
+        for (auto *r : activeRoutes(f.onlyZone()))
+            res.emplace_back(*r->source, *r->target, r->depth);
+        return res;
+    };
+
+    auto sameRoutes = [](const auto &a, const auto &b) {
+        REQUIRE(a.size() == b.size());
+        for (const auto &[src, tgt, depth] : a)
+        {
+            auto it = std::find_if(b.begin(), b.end(), [&](const auto &r) {
+                return std::get<0>(r) == src && std::get<1>(r) == tgt;
+            });
+            REQUIRE(it != b.end());
+            CHECK(depth == Approx(std::get<2>(*it)));
+        }
+    };
+
+    SECTION("all aliases")
+    {
+        auto alias = routesFor("alias_v1", "<region> sample=a.wav cutoff=1000 gain_cc1=12 "
+                                           "pan_cc10=50 tune_cc11=100 cutoff_cc74=1200 "
+                                           "resonance_cc71=6 ampeg_release_oncc72=2\n");
+        auto v2 = routesFor("alias_v2", "<region> sample=a.wav cutoff=1000 volume_oncc1=12 "
+                                        "pan_oncc10=50 pitch_oncc11=100 cutoff_oncc74=1200 "
+                                        "resonance_oncc71=6 ampeg_releasecc72=2\n");
+        REQUIRE(alias.size() == 6);
+        sameRoutes(alias, v2);
+
+        auto alias2 =
+            routesFor("alias2_v1", "<region> sample=a.wav gain_oncc1=12 tune_oncc11=100\n");
+        auto v22 =
+            routesFor("alias2_v2", "<region> sample=a.wav volume_oncc1=12 pitch_oncc11=100\n");
+        REQUIRE(alias2.size() == 2);
+        sameRoutes(alias2, v22);
+    }
+
+    SECTION("a region's alias overrides its group's v2 name, and the opposite")
+    {
+        auto expected = routesFor("alias_inherit_ref", "<region> sample=a.wav volume_oncc1=20\n");
+        REQUIRE(expected.size() == 1);
+        sameRoutes(routesFor("alias_inherit_a",
+                             "<group> volume_oncc1=10\n<region> sample=a.wav gain_cc1=20\n"),
+                   expected);
+        sameRoutes(routesFor("alias_inherit_b",
+                             "<group> gain_cc1=10\n<region> sample=a.wav volume_oncc1=20\n"),
+                   expected);
+    }
+}
+
+TEST_CASE("SFZ fil_veltrack routes velocity to cutoff", "[importer][sfz]")
+{
+    auto p = buildSfz("fil_veltrack", "<region> sample=a.wav cutoff=1000 fil_veltrack=4800\n",
+                      {{"a.wav", 1000}});
+    Fixture f;
+    f.load(p);
+
+    auto routes = activeRoutes(f.onlyZone());
+    REQUIRE(routes.size() == 1);
+    CHECK(*routes[0]->source == VMEnd::Sources::MIDISources::velocitySId);
+    CHECK(routes[0]->depth > 0.f);
+}
+
+TEST_CASE("SFZ control set_cc gives starting CC values", "[importer][sfz]")
+{
+    const std::string sfz = R"(
+<control> set_cc1=96 set_hdcc21=0.25 set_realcc22=0.75 set_cc200=5
+<region> sample=a.wav
+)";
+    auto p = buildSfz("set_cc", sfz, {{"a.wav", 1000}});
+    Fixture f;
+    f.load(p);
+
+    CHECK(f.part0().midiCCValues[1] == Approx(96.f / 127.f));
+    CHECK(f.part0().midiCCValues[21] == Approx(0.25f));
+    CHECK(f.part0().midiCCValues[22] == Approx(0.75f));
+}
+
+TEST_CASE("SFZ sample paths in the wrong case still load", "[importer][sfz]")
+{
+    auto build = [](const std::string &stem) {
+        const std::string sfz = R"(
+<control> default_path=../Samples/Sub Dir/
+<region> sample=LOWER/a.WAV
+)";
+        auto p = buildSfz(stem, sfz, {});
+        // The instrument lives in a folder next to its samples
+        auto inst = p.parent_path() / "Instruments";
+        fs::create_directories(inst);
+        fs::rename(p, inst / p.filename());
+        p = inst / p.filename();
+        auto sdir = p.parent_path().parent_path() / "Samples" / "Sub Dir" / "lower";
+        fs::create_directories(sdir);
+        writeWav(sdir / "a.wav", 1000);
+        return p;
+    };
+    auto zoneCount = [](Fixture &f) {
+        size_t n{0};
+        for (const auto &g : f.part0().getGroups())
+            n += g->getZones().size();
+        return n;
+    };
+
+    SECTION("loaded by absolute path")
+    {
+        auto p = build("case_abs");
+        REQUIRE(p.is_absolute());
+        Fixture f;
+        f.load(p);
+        CHECK(zoneCount(f) == 1);
+    }
+
+    SECTION("loaded by relative path")
+    {
+        auto p = fs::relative(build("case_rel"), fs::current_path());
+        REQUIRE(!p.empty());
+        REQUIRE(p.is_relative());
+        Fixture f;
+        f.load(p);
+        CHECK(zoneCount(f) == 1);
+    }
 }
