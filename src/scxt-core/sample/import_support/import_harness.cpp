@@ -33,6 +33,7 @@
 #include "undo_manager/structure_undoable_items.h"
 
 #include <cassert>
+#include <cctype>
 #include <sstream>
 
 namespace scxt::import_support
@@ -104,6 +105,70 @@ void ImporterContext::addZoneToGroup(int groupIdx, std::unique_ptr<engine::Zone>
     addedZoneAddresses.emplace_back(groupIdx, zoneIdx);
 }
 
+namespace
+{
+bool equalsIgnoringAsciiCase(const std::string &a, const std::string &b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); ++i)
+    {
+        auto ca = (unsigned char)a[i], cb = (unsigned char)b[i];
+        if (ca < 128 && cb < 128)
+        {
+            if (std::tolower(ca) != std::tolower(cb))
+                return false;
+        }
+        else if (ca != cb)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+std::optional<fs::path> findPathIgnoringCase(const fs::path &p)
+{
+    std::error_code ec;
+    if (fs::exists(p, ec))
+        return p;
+
+    // Walk the path one component at a time. If one is not found, try while ignoring ASCII case
+    fs::path cur;
+    for (const auto &comp : p)
+    {
+        auto next = cur / comp;
+        if (comp == comp.root_name() || comp == comp.root_directory() || comp == "." ||
+            comp == ".." || fs::exists(next, ec))
+        {
+            cur = next;
+            continue;
+        }
+
+        auto dir = cur.empty() ? fs::path(".") : cur;
+        auto want = comp.u8string();
+        std::optional<fs::path> match;
+        for (auto it = fs::directory_iterator(dir, ec); !ec && it != fs::directory_iterator();
+             it.increment(ec))
+        {
+            if (equalsIgnoringAsciiCase(it->path().filename().u8string(), want))
+            {
+                // Ignore multiple matches, since it is not clear what to do with them
+                if (match.has_value())
+                    return std::nullopt;
+                match = it->path().filename();
+            }
+        }
+        if (ec || !match.has_value())
+            return std::nullopt;
+        cur /= *match;
+    }
+    if (fs::exists(cur, ec))
+        return cur;
+    return std::nullopt;
+}
+
 std::optional<SampleID>
 ImporterContext::loadSampleFromDisk(std::initializer_list<fs::path> candidates,
                                     std::initializer_list<const char *> extensionFallbacks)
@@ -122,6 +187,26 @@ ImporterContext::loadSampleFromDisk(std::initializer_list<fs::path> candidates,
             if (fs::exists(withExt))
             {
                 if (auto sid = sm.loadSampleByPath(withExt))
+                    return sid;
+            }
+        }
+    }
+
+    // On absolute paths, if hothing was found, try again while ignoring case
+    for (const auto &candidate : candidates)
+    {
+        if (!candidate.is_absolute())
+            continue;
+        if (auto found = findPathIgnoringCase(candidate))
+        {
+            if (auto sid = sm.loadSampleByPath(*found))
+                return sid;
+        }
+        for (auto ext : extensionFallbacks)
+        {
+            if (auto found = findPathIgnoringCase(fs::path{candidate.u8string() + ext}))
+            {
+                if (auto sid = sm.loadSampleByPath(*found))
                     return sid;
             }
         }

@@ -43,6 +43,9 @@
 
 namespace scxt::import_support
 {
+// Return the path or its case-ignored equivalent or nullopt if none or multiple were found
+std::optional<fs::path> findPathIgnoringCase(const fs::path &p);
+
 // Per-import scaffolding. Constructed at the top of each format importer; owns
 // the activity notification, the part-index clamp, group/zone bookkeeping, and
 // the consolidated diagnostics that finish() emits.
