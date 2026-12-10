@@ -58,9 +58,8 @@ fs::path canonicalOrNormal(const fs::path &f)
     return ec ? f.lexically_normal() : c;
 }
 
-// Updates the running block-comment flag for one line. We only honor `/*`,
-// `*/` and `//` here; a lone `/` (which the tokenizer does treat as a comment)
-// is ignored so that `sample=foo/bar.wav` doesn't truncate the scan.
+// Updates the running block-comment flag for one line. Only `/*`, `*/` and
+// `//` count, so `sample=foo/bar.wav` doesn't truncate the scan.
 bool advanceCommentState(std::string_view line, bool inBlock)
 {
     for (size_t i = 0; i < line.size(); ++i)
@@ -140,6 +139,41 @@ bool extractIncludePath(std::string_view rest, std::string &path)
         path = std::string(rest.substr(b, e - b));
     }
     return !path.empty();
+}
+
+// as in `<master> master_label=Piano #include "piano.sfz"`, outside comments
+size_t findInlineDirective(std::string_view line, bool inBlock)
+{
+    std::string directive;
+    std::string_view rest;
+    for (size_t i = 0; i < line.size(); ++i)
+    {
+        auto next = (i + 1 < line.size()) ? line[i + 1] : '\0';
+        if (inBlock)
+        {
+            if (line[i] == '*' && next == '/')
+            {
+                inBlock = false;
+                ++i;
+            }
+        }
+        else if (line[i] == '/' && next == '*')
+        {
+            inBlock = true;
+            ++i;
+        }
+        else if (line[i] == '/' && next == '/')
+        {
+            return std::string_view::npos;
+        }
+        else if (line[i] == '#' && i > 0 && (line[i - 1] == ' ' || line[i - 1] == '\t') &&
+                 matchHashDirective(line.substr(i), directive, rest) &&
+                 (directive == "include" || directive == "define"))
+        {
+            return i;
+        }
+    }
+    return std::string_view::npos;
 }
 
 struct IncludeExpander
@@ -327,52 +361,76 @@ void IncludeExpander::expand(const std::string &contents, const fs::path &includ
         auto line = std::string_view(contents).substr(pos, lineEnd - pos);
         pos = lineEnd;
 
-        // The directive is live only if the line *started* outside a comment
-        if (inBlockComment || !matchHashDirective(line, directive, rest))
+        while (!line.empty())
         {
-            inBlockComment = emitLine(line, inBlockComment, out);
-            continue;
-        }
-        // advance the flag so a trailing `/*` on the directive carries over
-        inBlockComment = advanceCommentState(line, inBlockComment);
-
-        if (directive == "include")
-        {
-            std::string expandedRest;
-            substitute(rest, expandedRest);
-            std::string raw;
-            if (!extractIncludePath(expandedRest, raw))
+            // The directive is live only if the line *started* outside a comment
+            if (inBlockComment || !matchHashDirective(line, directive, rest))
             {
-                onError("Malformed #include directive");
+                auto at = findInlineDirective(line, inBlockComment);
+                if (at == std::string_view::npos)
+                {
+                    inBlockComment = emitLine(line, inBlockComment, out);
+                    break;
+                }
+                // the text before ends its value, as sfizz does
+                inBlockComment = emitLine(line.substr(0, at), inBlockComment, out);
+                out += '\n';
+                line = line.substr(at);
+                matchHashDirective(line, directive, rest);
+            }
+
+            std::string_view afterInclude;
+            if (directive == "include")
+            {
+                // text after the closing quote is parsed on, as sfizz does
+                if (auto q = rest.find('"'); q != std::string_view::npos)
+                    if (auto e = rest.find('"', q + 1); e != std::string_view::npos)
+                        afterInclude = rest.substr(e + 1);
+                if (afterInclude.empty())
+                    inBlockComment = advanceCommentState(line, inBlockComment);
+
+                std::string expandedRest;
+                substitute(rest.substr(0, rest.size() - afterInclude.size()), expandedRest);
+                std::string raw;
+                if (!extractIncludePath(expandedRest, raw))
+                {
+                    onError("Malformed #include directive");
+                }
+                else
+                {
+                    // fs handles '/' everywhere, including on windows
+                    std::replace(raw.begin(), raw.end(), '\\', '/');
+                    auto rel = fs::path{raw};
+                    // ARIA resolves against the top level file; fall back to the
+                    // including file's own directory so both conventions work.
+                    auto cand = (rootDir / rel).lexically_normal();
+                    if (!fs::exists(cand))
+                        cand = (includingDir / rel).lexically_normal();
+
+                    if (fs::exists(cand))
+                        expandFile(cand, out);
+                    else
+                        onError("Unable to resolve #include \"" + raw + "\"");
+                }
             }
             else
             {
-                // fs handles '/' everywhere, including on windows
-                std::replace(raw.begin(), raw.end(), '\\', '/');
-                auto rel = fs::path{raw};
-                // ARIA resolves against the top level file; fall back to the
-                // including file's own directory so both conventions work.
-                auto cand = (rootDir / rel).lexically_normal();
-                if (!fs::exists(cand))
-                    cand = (includingDir / rel).lexically_normal();
-
-                if (fs::exists(cand))
-                    expandFile(cand, out);
+                // advance the flag so a trailing `/*` on the directive carries over
+                inBlockComment = advanceCommentState(line, inBlockComment);
+                if (directive == "define")
+                {
+                    addDefine(rest);
+                }
                 else
-                    onError("Unable to resolve #include \"" + raw + "\"");
+                {
+                    // recognized here purely so the tokenizer never sees the '#' and
+                    // reports it as a syntax error
+                    onError("Unsupported directive '#" + directive + "' ignored");
+                }
             }
+            out += '\n';
+            line = afterInclude;
         }
-        else if (directive == "define")
-        {
-            addDefine(rest);
-        }
-        else
-        {
-            // recognized here purely so the tokenizer never sees the '#' and
-            // reports it as a syntax error
-            onError("Unsupported directive '#" + directive + "' ignored");
-        }
-        out += '\n';
     }
 }
 } // namespace
@@ -394,7 +452,8 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
         // `sample=` should both parse. Normalize to lower-case at the source
         // so every downstream consumeOpcode("foo") match works.
         opcode.clear();
-        while (from < s.size() && s[from] != ' ' && s[from] != '\n' && s[from] != '\r')
+        while (from < s.size() && s[from] != ' ' && s[from] != '\t' && s[from] != '\n' &&
+               s[from] != '\r')
         {
             if (s[from] == '=')
                 return true;
@@ -407,51 +466,44 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
         return false;
     };
 
-    auto readUntilEndOfKey = [&](auto from, bool isPath) -> std::pair<std::string, int> {
-        std::ostringstream oss;
-        std::string tmp;
-        auto mightBeOpcode{false};
+    // as sfizz: a word of name chars then '=' starts the next opcode
+    auto opcodeStartsAt = [&](size_t from) {
+        auto b = from;
+        while (from < s.size() && (isDefineNameChar(s[from]) || s[from] == '$'))
+            from++;
+        return from > b && from < s.size() && s[from] == '=';
+    };
+
+    // spaces and single slashes stay in a value; comments, headers and opcodes end it
+    auto readUntilEndOfKey = [&](size_t from) -> std::pair<std::string, int> {
+        std::string res;
+        auto atWordStart{false};
         while (from < s.size())
         {
             auto c = s[from];
-            auto cn = from < s.size() - 1 ? s[from + 1] : c;
-            if (c == ' ')
+            auto cn = from + 1 < s.size() ? s[from + 1] : '\0';
+            if (c == '\n' || c == '\r' || c == '<' || (c == '/' && (cn == '/' || cn == '*')))
+                return {res, (int)from};
+            if (c == ' ' || c == '\t')
             {
-                mightBeOpcode = true;
-                oss << c;
-            }
-            else if (c == '/' && cn == '*')
-            {
-                return {oss.str(), from};
-            }
-            else if (c == '/' && (!isPath || cn == '/'))
-            {
-                return {oss.str(), from};
-            }
-            else if (c == '<')
-            {
-                return {oss.str(), from};
-            }
-            else if (c == '\n' || c == '\r')
-            {
-                return {oss.str(), from};
-            }
-            else if (mightBeOpcode && lookAheadForOpcode(from, tmp))
-            {
-                return {oss.str(), from - 1};
+                atWordStart = true;
             }
             else
             {
-                oss << c;
+                if (atWordStart && opcodeStartsAt(from))
+                    return {res, (int)from - 1};
+                atWordStart = false;
             }
+            res += c;
             from++;
         }
-        return {oss.str(), from};
+        return {res, (int)from};
     };
 
     auto stripTrailingAndQuotes = [](const auto &s) {
         auto ep = s.size(); // one past last kept char; size_t, so never go below 0
-        while (ep > 0 && (s[ep - 1] == ' ' || s[ep - 1] == '\n' || s[ep - 1] == '\r'))
+        while (ep > 0 &&
+               (s[ep - 1] == ' ' || s[ep - 1] == '\t' || s[ep - 1] == '\n' || s[ep - 1] == '\r'))
         {
             ep--;
         }
@@ -487,6 +539,7 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
             }
             else if (c == '/')
             {
+                // a lone '/' opening a token comments the line; in a value it is literal
                 state = IN_SLCOM;
             }
             else if (c == '<')
@@ -494,14 +547,13 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
                 state = IN_REGION;
                 res.push_back({{}, {}});
             }
-            else if (c == ' ' || c == '\n' || c == '\r')
+            else if (c == ' ' || c == '\t' || c == '\n' || c == '\r')
             {
             }
             else if (lookAheadForOpcode(cp, opcode))
             {
                 cp += opcode.size() + 1;
-                auto [key, pos] =
-                    readUntilEndOfKey(cp, opcode == "sample" || opcode == "default_path");
+                auto [key, pos] = readUntilEndOfKey(cp);
                 cp = pos - 1;
                 OpCode oc;
                 oc.name = opcode;

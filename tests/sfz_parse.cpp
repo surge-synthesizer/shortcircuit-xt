@@ -269,15 +269,71 @@ default_path= // relative path of your samples
                             "<region>key=3 foo=bar/ ueahy\n" +
                             "sample=foo/bar/x.wav\n"
                             "<region>\n" +
-                            "sample=foo/bar/y.wav// Does this work\n";
+                            "sample=foo/bar/y.wav// Does this work\n" + "  / indented comment\n";
 
         auto res = p.parse(anSFZ);
         REQUIRE(res.size() == 2);
         REQUIRE(res[0].second.size() == 3);
-        REQUIRE(res[0].second[1].value == "bar");
+        REQUIRE(res[0].second[1].value == "bar/ ueahy");
         REQUIRE(res[0].second[2].value == "foo/bar/x.wav");
         REQUIRE(res[1].second.size() == 1);
         REQUIRE(res[1].second[0].value == "foo/bar/y.wav");
+    }
+
+    SECTION("Any value keeps its slashes, up to a real comment")
+    {
+        CountingParser cp;
+
+        std::string anSFZ = "<control>label_cc0=Drums/Melodic label_cc23=Long/Extra(CC23)\n"
+                            "<group>sw_label=Sustain/Tremolo-CC1 & 67 // a comment\n"
+                            "<region>key=60/* block */ lovel=1 hivel=64/*\n*/ amp_veltrack=0\n";
+
+        auto res = cp.p.parse(anSFZ);
+        REQUIRE(cp.errors.empty());
+        REQUIRE(res.size() == 3);
+        REQUIRE(res[0].second.size() == 2);
+        REQUIRE(res[0].second[0].value == "Drums/Melodic");
+        REQUIRE(res[0].second[1].value == "Long/Extra(CC23)");
+        REQUIRE(res[1].second.size() == 1);
+        REQUIRE(res[1].second[0].value == "Sustain/Tremolo-CC1 & 67");
+        REQUIRE(res[2].second.size() == 4);
+        REQUIRE(res[2].second[0].value == "60");
+        REQUIRE(res[2].second[1].value == "1");
+        REQUIRE(res[2].second[2].value == "64");
+        REQUIRE(res[2].second[3].name == "amp_veltrack");
+    }
+
+    SECTION("A word ending in = only starts an opcode at a word boundary")
+    {
+        auto p = scxt::sfz_support::SFZParser();
+
+        auto res = p.parse(std::string("<region>region_label=a+b=c sample=x y.wav\n"));
+        REQUIRE(res.size() == 1);
+        REQUIRE(res[0].second.size() == 2);
+        REQUIRE(res[0].second[0].value == "a+b=c");
+        REQUIRE(res[0].second[1].value == "x y.wav");
+    }
+
+    SECTION("Tabs separate opcodes like spaces")
+    {
+        CountingParser cp;
+
+        std::string anSFZ = "<region>\n"
+                            "\tsample=a b.wav\tlokey=36\t\thikey=48 \t\n"
+                            "\tpitch_keycenter=40\t// comment\n";
+
+        auto res = cp.p.parse(anSFZ);
+        REQUIRE(cp.errors.empty());
+        REQUIRE(res.size() == 1);
+        auto &k = res[0].second;
+        REQUIRE(k.size() == 4);
+        REQUIRE(k[0].name == "sample");
+        REQUIRE(k[0].value == "a b.wav");
+        REQUIRE(k[1].name == "lokey");
+        REQUIRE(k[1].value == "36");
+        REQUIRE(k[2].value == "48");
+        REQUIRE(k[3].name == "pitch_keycenter");
+        REQUIRE(k[3].value == "40");
     }
 
     SECTION("default_path keeps its slashes and spaces")
@@ -421,6 +477,65 @@ TEST_CASE("SFZ Include", "[sfz]")
         REQUIRE(lokeysOf(doc) == std::vector<std::string>{"36"});
     }
 
+    SECTION("Expands an include after opcodes on the same line")
+    {
+        CountingParser cp;
+        auto doc = cp.p.parse(cp.p.expandIncludes(
+            "<master> master_label=Piano - Grand #include \"includes/include_nested.sfz\"\n"
+            "<master> master_label=Next\n",
+            sfzFixture("")));
+        REQUIRE(cp.errors.empty());
+        REQUIRE(lokeysOf(doc) == std::vector<std::string>{"60"});
+        REQUIRE(opcodeNamed(doc, "master_label") == "Piano - Grand");
+        REQUIRE(doc.back().second.size() == 1);
+        REQUIRE(doc.back().second[0].value == "Next");
+    }
+
+    SECTION("Parses on after an include's closing quote")
+    {
+        CountingParser cp;
+        auto doc = cp.p.parse(cp.p.expandIncludes(
+            "#include \"includes/include_nested.sfz\" <region>key=10 // tail\n"
+            "<master> master_label=A #include \"includes/include_nested.sfz\" <master> "
+            "master_label=B\n"
+            "#include \"includes/include_nested.sfz\" #include "
+            "\"includes/include_nested.sfz\"\n"
+            "#include \"includes/include_nested.sfz\" /* open\n<region>key=11\n*/ "
+            "<region>key=12\n",
+            sfzFixture("")));
+        REQUIRE(cp.errors.empty());
+        REQUIRE(lokeysOf(doc) == std::vector<std::string>{"60", "60", "60", "60", "60"});
+
+        std::vector<std::string> keys, labels;
+        for (const auto &[hdr, opcodes] : doc)
+            for (const auto &oc : opcodes)
+            {
+                if (oc.name == "key")
+                    keys.push_back(oc.value);
+                if (oc.name == "master_label")
+                    labels.push_back(oc.value);
+            }
+        REQUIRE(keys == std::vector<std::string>{"10", "12"});
+        REQUIRE(labels == std::vector<std::string>{"A", "B"});
+
+        // the region after the first include follows the included content
+        REQUIRE(doc[2].first.type == scxt::sfz_support::SFZParser::Header::region);
+        REQUIRE(doc[2].second[0].value == "10");
+    }
+
+    SECTION("Leaves a mid-line include alone when it is commented or not a word")
+    {
+        CountingParser cp;
+        auto res =
+            cp.p.expandIncludes("<region>key=60 // #include \"includes/include_nested.sfz\"\n"
+                                "<region>key=61 /* #include \"includes/include_nested.sfz\" */\n"
+                                "<region>sample=C#include.wav sw_label=C# major\n",
+                                sfzFixture(""));
+        REQUIRE(cp.errors.empty());
+        REQUIRE(res.find("lokey=60") == std::string::npos);
+        REQUIRE(res.find("sample=C#include.wav sw_label=C# major") != std::string::npos);
+    }
+
     SECTION("Warns rather than mis-parsing an unsupported directive")
     {
         // the pre-pass must swallow the line rather than let a bare '#' reach
@@ -466,6 +581,16 @@ TEST_CASE("SFZ Define", "[sfz]")
             "#define $K 36\n<group>lokey=$K\n#define $K 48\n<group>lokey=$K\n", sfzFixture("")));
         REQUIRE(cp.errors.empty());
         REQUIRE(lokeysOf(doc) == std::vector<std::string>{"36", "48"});
+    }
+
+    SECTION("Takes a define after opcodes on the same line")
+    {
+        CountingParser cp;
+        auto doc = cp.p.parse(cp.p.expandIncludes(
+            "<control>label_cc7=Vol #define $K 36\n<group>lokey=$K\n", sfzFixture("")));
+        REQUIRE(cp.errors.empty());
+        REQUIRE(opcodeNamed(doc, "label_cc7") == "Vol");
+        REQUIRE(lokeysOf(doc) == std::vector<std::string>{"36"});
     }
 
     SECTION("Substitutes into an include path")
