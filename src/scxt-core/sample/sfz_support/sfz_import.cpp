@@ -1009,6 +1009,12 @@ struct GroupRoute
 
 bool importSFZ(const fs::path &f, engine::Engine &e)
 {
+    // Make sample paths absolute so they can always be safely used by the case-ignoring fallback
+    std::error_code ec;
+    auto f = fs::absolute(sfzPath, ec);
+    if (ec)
+        f = sfzPath;
+
     int octaveOffset{0};
     import_support::ImporterContext ctx(e, "Loading SFZ '" + f.filename().u8string() + "'");
 
