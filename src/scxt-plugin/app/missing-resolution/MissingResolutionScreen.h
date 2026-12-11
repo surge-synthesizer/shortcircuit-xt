@@ -30,6 +30,7 @@
 
 #include "app/HasEditor.h"
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <utility>
 #include <vector>
 #include "engine/missing_resolution.h"
 #include "sst/jucegui/components/NamedPanel.h"
@@ -55,8 +56,8 @@ struct MissingResolutionScreen : juce::Component, HasEditor
 
     void resolveItem(int idx);
     void applyResolution(int idx, const fs::path &toThis);
-    void applyDirectoryResolution(std::vector<engine::MissingResolutionWorkItem> indexes,
-                                  const fs::path &newParent);
+    void applyDirectoryResolution(
+        const std::vector<std::pair<engine::MissingResolutionWorkItem, fs::path>> &moves);
 
     std::unique_ptr<juce::FileChooser> fileChooser;
 

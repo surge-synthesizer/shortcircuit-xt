@@ -28,6 +28,7 @@
 #include "MissingResolutionScreen.h"
 #include "app/SCXTEditor.h"
 #include "messaging/client/missing_resolution_messages.h"
+#include "infrastructure/filesystem_casesupport.h"
 
 #include <sst/jucegui/components/NamedPanel.h>
 #include <sst/jucegui/components/TextPushButton.h>
@@ -226,15 +227,15 @@ void MissingResolutionScreen::applyResolution(int idx, const fs::path &toThis)
     auto pp = toThis.parent_path();
     auto op = workItems[idx].path.parent_path();
 
-    std::vector<engine::MissingResolutionWorkItem> othersToMove{};
+    std::vector<std::pair<engine::MissingResolutionWorkItem, fs::path>> othersToMove{};
     for (auto wi : workItems)
     {
         if (wi.path != workItems[idx].path && wi.path.parent_path() == op)
         {
-            auto np = pp / wi.path.filename();
-            if (fs::exists(np))
+            // siblings saved on a case-insensitive volume may differ in case here
+            if (auto np = infrastructure::caseInsensitiveResolve(pp / wi.path.filename()))
             {
-                othersToMove.push_back(wi);
+                othersToMove.emplace_back(wi, *np);
             }
         }
     }
@@ -243,21 +244,18 @@ void MissingResolutionScreen::applyResolution(int idx, const fs::path &toThis)
         scxt::messaging::client::ResolveSample({workItems[idx], toThis.u8string()}));
     if (!othersToMove.empty() && cp->resolveSiblings)
     {
-        applyDirectoryResolution(othersToMove, pp);
+        applyDirectoryResolution(othersToMove);
     }
 }
 
 void MissingResolutionScreen::applyDirectoryResolution(
-    std::vector<engine::MissingResolutionWorkItem> indexes, const fs::path &newParent)
+    const std::vector<std::pair<engine::MissingResolutionWorkItem, fs::path>> &moves)
 {
-    SCLOG_IF(missingResolution,
-             "Resolving into " << newParent.u8string() << " with " << indexes.size() << " items");
+    SCLOG_IF(missingResolution, "Resolving " << moves.size() << " siblings");
 
     std::vector<messaging::client::resolveSamplePayload_t> resolve;
-    for (auto &wi : indexes)
+    for (auto &[wi, toThis] : moves)
     {
-        auto toThis = newParent / wi.path.filename();
-
         SCLOG_IF(missingResolution, "Multi-Resolving " << wi.path << " to " << toThis.u8string());
         resolve.emplace_back(wi, toThis.u8string());
     }

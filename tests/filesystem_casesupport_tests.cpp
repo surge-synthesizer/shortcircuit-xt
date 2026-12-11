@@ -34,7 +34,10 @@
 #include <string>
 
 #include "infrastructure/filesystem_casesupport.h"
+#include "messaging/client/client_messages.h"
+#include "patch_io/patch_io.h"
 #include "sfz_test_support.h"
+#include "test_utils.h"
 
 namespace
 {
@@ -185,4 +188,37 @@ TEST_CASE("An SFZ written with the wrong case imports", "[casesupport]")
     REQUIRE(fs::equivalent(z.samplePointers[0]->getPath(), dir / "samples" / "kick.wav"));
 
     fs::remove_all(dir);
+}
+
+TEST_CASE("A saved sample whose case changed on disk restores", "[casesupport]")
+{
+    namespace cmsg = scxt::messaging::client;
+    using scxt::patch_io::SaveStyles;
+
+    auto root = freshDir("restore");
+    fs::create_directories(root / "loaded");
+    auto sample = root / "loaded" / "Beep.wav";
+    fs::copy_file(samplePath("next/Beep.wav"), sample);
+    auto multi = root / "plain.scm";
+
+    scxt::sfztest::Fixture f;
+    f.th.sendToSerialization(cmsg::AddSampleWithRange({sample.u8string(), 60, 48, 72, 0, 127}));
+    f.th.sync();
+    f.th.sendToSerialization(cmsg::SaveMulti({multi.u8string(), (int)SaveStyles::NO_SAMPLES}));
+    f.th.sync();
+    REQUIRE(fs::exists(multi));
+
+    // saved on a case-insensitive volume, opened on a case-sensitive one
+    fs::rename(root / "loaded", root / "LOADED");
+    fs::rename(root / "LOADED" / "Beep.wav", root / "LOADED" / "BEEP.wav");
+
+    f.th.sendToSerialization(cmsg::LoadMulti(multi.u8string()));
+    f.th.sync();
+
+    auto &z = f.onlyZone();
+    REQUIRE(z.samplePointers[0]);
+    REQUIRE(!z.samplePointers[0]->isMissingPlaceholder);
+    REQUIRE(fs::equivalent(z.samplePointers[0]->getPath(), root / "LOADED" / "BEEP.wav"));
+
+    fs::remove_all(root);
 }

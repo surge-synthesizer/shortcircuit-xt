@@ -29,6 +29,7 @@
 #include "configuration.h"
 #include "sample_manager.h"
 #include "infrastructure/md5support.h"
+#include "infrastructure/filesystem_casesupport.h"
 #include "sample/exs_support/exs_import.h"
 
 namespace scxt::sample
@@ -66,7 +67,9 @@ void SampleManager::restoreFromSampleAddressesAndIDs(const sampleAddressesAndIds
             addr = {Sample::SourceType::SCXT_FILE, monolithPath, "", -1, -1, mit->second};
         }
 
-        if (!fs::exists(addr.path))
+        // a path saved on a case-insensitive volume may differ in case here
+        auto onDisk = infrastructure::caseInsensitiveResolve(addr.path);
+        if (!onDisk)
         {
             informUI("Missing sample " + std::to_string(idx) + " " +
                      addr.path.filename().u8string());
@@ -74,6 +77,7 @@ void SampleManager::restoreFromSampleAddressesAndIDs(const sampleAddressesAndIds
         }
         else
         {
+            addr.path = *onDisk;
             informUI("Restoring sample " + std::to_string(idx) + " " +
                      addr.path.filename().u8string());
             auto nid = loadSampleByFileAddress(addr, id);
