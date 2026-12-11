@@ -57,6 +57,7 @@ enum DefaultKeys
     zoneEditsInGroupMode,
     moveRootKeyWithZone,
     menuSize,
+    showZoneTable,
 
     nKeys // must be last K?
 };
@@ -110,6 +111,8 @@ inline std::string defaultKeyToString(DefaultKeys k)
         return "moveRootKeyWithZone";
     case menuSize:
         return "menuSize";
+    case showZoneTable:
+        return "showZoneTable";
     default:
         std::terminate(); // for now
     }

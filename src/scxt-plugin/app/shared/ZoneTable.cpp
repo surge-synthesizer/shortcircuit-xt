@@ -43,6 +43,14 @@ struct ZoneTable::Table : juce::TableListBox
     Table(ZoneTable *o) : juce::TableListBox("Zones", o), owner(o) {}
     juce::String getNameForRow(int row) override { return owner->rowName(row); }
 
+    bool keyPressed(const juce::KeyPress &k) override
+    {
+        if (owner->passDeleteKeyToParent &&
+            (k.isKeyCode(juce::KeyPress::deleteKey) || k.isKeyCode(juce::KeyPress::backspaceKey)))
+            return false;
+        return juce::TableListBox::keyPressed(k);
+    }
+
     // the vertical bar keeps its room so the columns never need a horizontal one
     void resized() override
     {
@@ -110,7 +118,70 @@ void ZoneTable::setRows(std::vector<ZoneTableRow> r)
     rows = std::move(r);
     resort();
     table->updateContent();
+    if (onSelectionChanged)
+        applySelectionToTable(false);
     table->repaint();
+}
+
+void ZoneTable::setMultipleSelectionEnabled(bool b) { table->setMultipleSelectionEnabled(b); }
+
+void ZoneTable::setColumnVisible(Column c, bool v) { table->getHeader().setColumnVisible(c, v); }
+
+void ZoneTable::setSelection(const std::vector<size_t> &sel, std::optional<size_t> lead,
+                             bool scrollToLead)
+{
+    selectedAsGiven = sel;
+    leadAsGiven = lead;
+    applySelectionToTable(scrollToLead);
+}
+
+void ZoneTable::applySelectionToTable(bool scrollToLead)
+{
+    std::vector<int> rowOf(rows.size(), -1);
+    for (size_t r = 0; r < order.size(); ++r)
+        rowOf[order[r]] = (int)r;
+
+    juce::SparseSet<int> s;
+    for (auto g : selectedAsGiven)
+        if (g < rowOf.size() && rowOf[g] >= 0)
+            s.addRange({rowOf[g], rowOf[g] + 1});
+    auto leadRow =
+        (leadAsGiven.has_value() && *leadAsGiven < rowOf.size()) ? rowOf[*leadAsGiven] : -1;
+
+    settingSelection = true;
+    if (leadRow >= 0)
+    {
+        // the list extends shift selections from its last row, so that has to be the lead
+        juce::SparseSet<int> l;
+        l.addRange({leadRow, leadRow + 1});
+        table->setSelectedRows(l, juce::dontSendNotification);
+    }
+    table->setSelectedRows(s, juce::dontSendNotification);
+    settingSelection = false;
+
+    if (scrollToLead && leadRow >= 0)
+        table->scrollToEnsureRowIsOnscreen(leadRow);
+}
+
+void ZoneTable::selectedRowsChanged(int lastRowSelected)
+{
+    if (settingSelection || !onSelectionChanged)
+        return;
+
+    auto s = table->getSelectedRows();
+    selectedAsGiven.clear();
+    for (int i = 0; i < s.size(); ++i)
+        if (s[i] >= 0 && s[i] < (int)order.size())
+            selectedAsGiven.push_back(order[s[i]]);
+
+    leadAsGiven = std::nullopt;
+    if (lastRowSelected >= 0 && lastRowSelected < (int)order.size() &&
+        table->isRowSelected(lastRowSelected))
+        leadAsGiven = order[lastRowSelected];
+    else if (!selectedAsGiven.empty())
+        leadAsGiven = selectedAsGiven.back();
+
+    onSelectionChanged(selectedAsGiven, leadAsGiven);
 }
 
 void ZoneTable::resort()
@@ -222,6 +293,8 @@ void ZoneTable::sortOrderChanged(int col, bool forwards)
     sortForwards = forwards;
     resort();
     table->updateContent();
+    if (onSelectionChanged)
+        applySelectionToTable(true);
     table->repaint();
 }
 

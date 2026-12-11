@@ -219,7 +219,16 @@ Part::zoneMappingSummary_t Part::getZoneMappingSummary()
                 features |= GroupZoneFeatures::LINKED_SELECTION;
             auto data = zoneMappingItem_t{addr, z->mapping.keyboardRange, z->mapping.velocityRange,
                                           z->getName(), features};
-            // res[addr] = data;
+            data.rootKey = z->mapping.rootKey;
+            data.groupName = g->getName();
+            const auto &vars = z->variantData.variants;
+            data.variantCount = (int32_t)std::count_if(vars.begin(), vars.end(),
+                                                       [](const auto &v) { return v.active; });
+            if (vars[0].active && z->getEngine())
+            {
+                if (auto smp = z->getEngine()->getSampleManager()->getSample(vars[0].sampleID))
+                    data.sampleName = smp->getDisplayName();
+            }
             res.emplace_back(data);
             zidx++;
         }

@@ -29,6 +29,7 @@
 #define SCXT_SRC_SCXT_PLUGIN_APP_SHARED_ZONETABLE_H
 
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -79,6 +80,17 @@ struct ZoneTable : juce::Component,
     // index into the rows as given, not as sorted
     std::function<void(size_t)> onRowClicked{nullptr};
 
+    // rows as given; the lead is the row the user reached last
+    std::function<void(const std::vector<size_t> &, std::optional<size_t> lead)> onSelectionChanged{
+        nullptr};
+    void setMultipleSelectionEnabled(bool b);
+    // mirrors a selection made elsewhere without calling onSelectionChanged
+    void setSelection(const std::vector<size_t> &sel, std::optional<size_t> lead,
+                      bool scrollToLead);
+    void setColumnVisible(Column c, bool v);
+    // so the editor's bindings, not the list, decide what delete does
+    bool passDeleteKeyToParent{false};
+
     void resized() override;
     void paint(juce::Graphics &g) override;
     void onThemeChanged();
@@ -90,6 +102,7 @@ struct ZoneTable : juce::Component,
     void paintCell(juce::Graphics &, int row, int col, int w, int h, bool selected) override;
     void sortOrderChanged(int col, bool forwards) override;
     void cellClicked(int row, int col, const juce::MouseEvent &) override;
+    void selectedRowsChanged(int lastRowSelected) override;
     juce::String getCellTooltip(int row, int col) override;
     // what a screen reader says for the row
     juce::String rowName(int row);
@@ -106,6 +119,11 @@ struct ZoneTable : juce::Component,
     std::vector<size_t> order;
     int sortColumn{0};
     bool sortForwards{true};
+    bool settingSelection{false};
+    // rows as given, so a resort or a new set of rows can put the selection back
+    std::vector<size_t> selectedAsGiven;
+    std::optional<size_t> leadAsGiven;
+    void applySelectionToTable(bool scrollToLead);
 };
 } // namespace scxt::ui::app::shared
 
