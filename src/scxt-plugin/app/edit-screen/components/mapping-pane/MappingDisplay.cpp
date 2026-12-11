@@ -34,6 +34,8 @@
 #include "engine/zone.h"
 #include "app/shared/MultiInstrumentPrompt.h"
 #include "app/shared/ZoneRightMouseMenu.h"
+#include "app/shared/ZoneTable.h"
+#include "engine/mapping_text.h"
 #include "infrastructure/user_defaults.h"
 
 #include <app/edit-screen/EditScreen.h>
@@ -53,6 +55,48 @@ MappingDisplay::MappingDisplay(MacroMappingVariantPane *p)
     zoneLayoutViewport->setHZoomFloor((36 + 2) * 1.f / 128.f);
     zoneLayoutViewport->setVZoomFloor(32.f / 128.f);
     addAndMakeVisible(*zoneLayoutViewport);
+
+    zoneTable = std::make_unique<shared::ZoneTable>(editor);
+    zoneTable->setMultipleSelectionEnabled(true);
+    zoneTable->passDeleteKeyToParent = true;
+    {
+        using ztc = shared::ZoneTable::Column;
+        for (auto c : {ztc::NOTES, ztc::SAMPLE, ztc::KEYS, ztc::VELOCITY})
+            zoneTable->setColumnVisible(c, false);
+        for (auto c : {ztc::KEY_START, ztc::KEY_END, ztc::VEL_START, ztc::VEL_END})
+            zoneTable->setColumnVisible(c, true);
+        zoneTable->setColumnName(ztc::ROOT, "Root Key");
+
+        // more columns will come, so they keep their widths and scroll
+        zoneTable->setFitColumnsToWidth(false);
+        for (auto [c, w] : {std::pair{ztc::GROUP, 100},
+                            {ztc::ZONE, 220},
+                            {ztc::KEY_START, 64},
+                            {ztc::KEY_END, 64},
+                            {ztc::ROOT, 64},
+                            {ztc::VEL_START, 60},
+                            {ztc::VEL_END, 60},
+                            {ztc::VARIANTS, 36}})
+            zoneTable->setColumnWidth(c, w);
+    }
+    zoneTable->onSelectionChanged = [w = juce::Component::SafePointer(this)](const auto &sel,
+                                                                             auto lead) {
+        if (w)
+            w->zoneTableSelectionChanged(sel, lead);
+    };
+    using ztc = shared::ZoneTable::Column;
+    zoneTable->editableColumns = {ztc::ZONE, ztc::KEY_START, ztc::KEY_END,
+                                  ztc::ROOT, ztc::VEL_START, ztc::VEL_END};
+    zoneTable->onCellEdited = [w = juce::Component::SafePointer(this)](auto row, auto col,
+                                                                       const auto &text) {
+        return w && w->zoneTableCellEdited(row, col, text);
+    };
+    addChildComponent(*zoneTable);
+    tableKeyboard = std::make_unique<ZoneLayoutKeyboard>(this);
+    addChildComponent(*tableKeyboard);
+    addChildComponent(*zoneTable->getDetachedHorizontalScrollBar());
+    showZoneTable = (bool)editor->defaultsProvider.getUserDefaultValue(
+        infrastructure::DefaultKeys::showZoneTable, false);
 
     zoneHeader = std::make_unique<MappingZoneHeader>(this);
     addAndMakeVisible(*zoneHeader);
@@ -290,6 +334,8 @@ MappingDisplay::MappingDisplay(MacroMappingVariantPane *p)
     setTitle("Mapping");
     setDescription("Mapping");
     setWantsKeyboardFocus(true);
+
+    setShowZoneTable(showZoneTable, false);
 }
 
 MappingDisplay::~MappingDisplay() = default;
@@ -342,6 +388,16 @@ void MappingDisplay::resized()
     z = b.withTrimmedTop(headerSize);
     auto viewArea = z.withRight(side.getX() - MacroMappingVariantPane::sideBoxDividerPad);
     zoneLayoutViewport->setBounds(viewArea);
+    // where the zoom container puts its keyboard and bar, so the keyboard stays put
+    auto kh = ZoneLayoutKeyboard::keyboardHeight;
+    auto sbw = jcmp::ZoomContainer::scrollBarWidth;
+    auto trim = sbw + jcmp::ZoomContainer::scrollBarMargin;
+    auto belowTable = viewArea.withTrimmedRight(trim);
+    auto hbar = belowTable.withTop(belowTable.getBottom() - sbw);
+    auto kbd = belowTable.withTrimmedBottom(trim).withTop(belowTable.getBottom() - trim - kh);
+    tableKeyboard->setBounds(kbd);
+    zoneTable->getDetachedHorizontalScrollBar()->setBounds(hbar);
+    zoneTable->setBounds(viewArea.withBottom(kbd.getY() - 2));
     divider->setBounds(MacroMappingVariantPane::sideBoxDividerFor(*this));
     /*
      * mappingViewport->setBounds(viewArea);
@@ -439,6 +495,151 @@ void MappingDisplay::setShowZoneNames(bool b)
         mappingZones->repaint();
 }
 
+void MappingDisplay::setShowZoneTable(bool b, bool persist)
+{
+    showZoneTable = b;
+    if (persist)
+        editor->defaultsProvider.updateUserDefaultValue(infrastructure::DefaultKeys::showZoneTable,
+                                                        b);
+    zoneLayoutViewport->setVisible(!b);
+    zoneTable->setVisible(b);
+    tableKeyboard->setVisible(b);
+    zoneTable->getDetachedHorizontalScrollBar()->setVisible(b);
+    if (zoneHeader)
+        zoneHeader->tableButton->widget->repaint();
+    if (b)
+        rebuildZoneTable();
+}
+
+void MappingDisplay::rebuildZoneTable()
+{
+    if (!showZoneTable)
+        return;
+
+    std::vector<shared::ZoneTableRow> rows;
+    rows.reserve(summary.size());
+    for (const auto &s : summary)
+    {
+        shared::ZoneTableRow r;
+        r.address = s.address;
+        r.group =
+            s.groupName.empty() ? "Group " + std::to_string(s.address.group + 1) : s.groupName;
+        r.zone = s.name;
+        r.sample = s.sampleName.empty() ? s.name : s.sampleName;
+        r.keyStart = s.kr.keyStart;
+        r.keyEnd = s.kr.keyEnd;
+        r.rootKey = s.rootKey;
+        r.velStart = s.vr.velStart;
+        r.velEnd = s.vr.velEnd;
+        r.variants = s.variantCount;
+        rows.push_back(std::move(r));
+    }
+    zoneTable->setRows(std::move(rows));
+    syncZoneTableSelection(false);
+}
+
+void MappingDisplay::syncZoneTableSelection(bool scrollToLead)
+{
+    if (!showZoneTable)
+        return;
+
+    std::vector<size_t> sel;
+    std::optional<size_t> lead;
+    const auto &lz = editor->currentLeadZoneSelection;
+    for (size_t i = 0; i < summary.size(); ++i)
+    {
+        if (editor->isSelected(summary[i].address))
+            sel.push_back(i);
+        if (lz.has_value() && *lz == summary[i].address)
+            lead = i;
+    }
+    zoneTable->setSelection(sel, lead, scrollToLead);
+}
+
+void MappingDisplay::zoneTableSelectionChanged(const std::vector<size_t> &sel,
+                                               std::optional<size_t> lead)
+{
+    std::vector<selection::SelectionManager::SelectActionContents> actions;
+    // the lead goes last, as a marquee in the grid sends it
+    for (auto i : sel)
+        if (i < summary.size() && i != lead)
+            actions.push_back(
+                editor->makeSelectActionContents(summary[i].address, true, actions.empty(), false));
+    if (lead.has_value() && *lead < summary.size())
+        actions.push_back(
+            editor->makeSelectActionContents(summary[*lead].address, true, actions.empty(), true));
+
+    if (actions.empty())
+        editor->doSelectionAction(
+            selection::SelectionManager::SelectActionContents::deselectSentinel());
+    else
+        editor->doSelectionAction(actions);
+}
+
+bool MappingDisplay::zoneTableCellEdited(size_t row, int column, const std::string &text)
+{
+    namespace mt = engine::mapping_text;
+    using ztc = shared::ZoneTable::Column;
+    if (row >= summary.size())
+        return false;
+    const auto &s = summary[row];
+
+    if (column == ztc::ZONE)
+    {
+        if (text.empty())
+            return false;
+        sendToSerialization(cmsg::RenameZone({s.address, text}));
+        return true;
+    }
+
+    std::optional<int16_t> v;
+    mt::Bound which;
+    switch (column)
+    {
+    case ztc::KEY_START:
+        which = mt::Bound::KEY_START;
+        v = mt::parseKey(text);
+        break;
+    case ztc::KEY_END:
+        which = mt::Bound::KEY_END;
+        v = mt::parseKey(text);
+        break;
+    case ztc::ROOT:
+        which = mt::Bound::ROOT;
+        v = mt::parseKey(text);
+        break;
+    case ztc::VEL_START:
+        which = mt::Bound::VEL_START;
+        v = mt::parseVelocity(text);
+        break;
+    case ztc::VEL_END:
+        which = mt::Bound::VEL_END;
+        v = mt::parseVelocity(text);
+        break;
+    default:
+        return false;
+    }
+    if (!v.has_value())
+        return false;
+
+    mt::Bounds from{s.rootKey, s.kr, s.vr};
+    auto to = mt::withBound(from, which, *v);
+    auto writes = mt::boundWrites(from, to);
+    if (writes.empty())
+        return true;
+
+    // the key, velocity and root writes land on the lead zone only
+    const auto &lead = editor->currentLeadZoneSelection;
+    if (!lead.has_value() || !(*lead == s.address))
+        editor->doSelectionAction(s.address, true, false, true);
+    sendToSerialization(cmsg::BeginEdit({(int32_t)cmsg::EditSubtree::zone_mapping, true, -1}));
+    for (auto [off, v] : writes)
+        sendToSerialization(cmsg::UpdateZoneMappingInt16TValue({off, v}));
+    sendToSerialization(cmsg::EndEdit(true));
+    sendToSerialization(cmsg::RequestZoneMapping({editor->selectedPart}));
+    return true;
+}
+
 void MappingDisplay::showHamburgerMenu()
 {
     juce::PopupMenu p;
@@ -495,9 +696,10 @@ void MappingDisplay::setActive(bool b)
     };
 
     // midi select is how a zone gets picked when none is selected,
-    // and auto-map takes dropped samples into an empty part
+    // auto-map takes dropped samples into an empty part, and the table is just a view
     for (auto *c : zoneHeader->getChildren())
-        if (c != zoneHeader->midiButton->widget.get() && c != zoneHeader->autoMap.get())
+        if (c != zoneHeader->midiButton->widget.get() && c != zoneHeader->autoMap.get() &&
+            c != zoneHeader->tableButton->widget.get())
             enable(c);
     for (auto &r : rules)
         enable(r.get());
@@ -575,6 +777,7 @@ void MappingDisplay::setGroupZoneMappingSummary(const engine::Part::zoneMappingS
     {
         mappingZones->mappingWasReset();
     }
+    rebuildZoneTable();
     repaint();
 }
 
@@ -610,6 +813,9 @@ int MappingDisplay::voiceCountFor(const selection::SelectionManager::ZoneAddress
 bool MappingDisplay::isInterestedInDragSource(
     const juce::DragAndDropTarget::SourceDetails &dragSourceDetails)
 {
+    // drop positions come from the grid, which the table hides
+    if (showZoneTable)
+        return false;
     auto r = browser_ui::asSampleInfo(dragSourceDetails.sourceComponent);
     if (r)
     {
@@ -814,6 +1020,8 @@ void MappingDisplay::itemDragMove(const juce::DragAndDropTarget::SourceDetails &
 
 bool MappingDisplay::isInterestedInFileDrag(const juce::StringArray &files)
 {
+    if (showZoneTable)
+        return false;
     // SCP: replace this part. SCM: show "can't drop" warning (accepted for visual, rejected on
     // drop).
     if (files.size() == 1)
@@ -1084,6 +1292,20 @@ bool MappingDisplay::handleKeyCommand(KeyCommands command)
     auto *es = editor->editScreen.get();
     if (!es)
         return false;
+
+    // in the table a rename types into the lead row's name
+    const auto &lz = editor->currentLeadZoneSelection;
+    if (command == RENAME && showZoneTable && zoneTable->hasKeyboardFocus(true) && lz.has_value())
+    {
+        for (size_t i = 0; i < summary.size(); ++i)
+        {
+            if (summary[i].address == *lz)
+            {
+                zoneTable->beginEditOfGivenRow(i, shared::ZoneTable::ZONE);
+                return true;
+            }
+        }
+    }
 
     // zone clicks do nothing here in group mode, so only the clipboard keys carry over
     auto zoneMode = es->selectionMode == EditScreen::SelectionMode::ZONE ||

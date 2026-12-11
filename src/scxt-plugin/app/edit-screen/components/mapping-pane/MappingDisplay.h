@@ -51,6 +51,11 @@
 #include "app/edit-screen/components/MacroMappingVariantPane.h"
 #include "app/shared/SampleDropHandler.h"
 
+namespace scxt::ui::app::shared
+{
+struct ZoneTable;
+}
+
 namespace scxt::ui::app::edit_screen
 {
 
@@ -64,6 +69,9 @@ struct GlyphToggleButton : sst::jucegui::components::ToggleButton
     sst::jucegui::components::GlyphPainter::GlyphType glyph;
     std::optional<sst::jucegui::components::GlyphPainter::GlyphType> secondGlyph;
     int glyphZeroWidth{0};
+    // stands in for glyph when the painter has nothing suitable
+    std::function<void(juce::Graphics &, const juce::Rectangle<int> &, const juce::Colour &)>
+        customGlyph{nullptr};
 
     GlyphToggleButton() : glyph(sst::jucegui::components::GlyphPainter::GlyphType::MIDI) {}
     void paint(juce::Graphics &g) override;
@@ -107,6 +115,7 @@ struct MappingZoneHeader : HasEditor, juce::Component
     bool midiSelectOn{false}, keyLearnOn{false}, velLearnOn{false}, zoneSoloOn{false};
     std::unique_ptr<toggle_t<GlyphToggleButton>> midiButton, midiLRButton, midiUDButton;
     std::unique_ptr<toggle_t<sst::jucegui::components::ToggleButton>> zoneSolo;
+    std::unique_ptr<toggle_t<GlyphToggleButton>> tableButton;
     std::unique_ptr<toggle_t<sst::jucegui::components::ToggleButton>> lockButton;
     std::unique_ptr<sst::jucegui::components::Label> fileLabel;
     std::unique_ptr<sst::jucegui::components::GlyphButton> prevFileButton, nextFileButton;
@@ -137,9 +146,10 @@ struct MappingZoneHeader : HasEditor, juce::Component
         fixOverlap->setBounds(b.withTrimmedLeft(181).withWidth(85));
         fadeOverlap->setBounds(b.withTrimmedLeft(181 + 87).withWidth(85));
         zoneSolo->widget->setBounds(b.withTrimmedLeft(181 + 2 * 87).withWidth(85));
-        lockButton->widget->setBounds(b.withTrimmedLeft(181 + 3 * 87).withWidth(16));
-        fileLabel->setBounds(b.withTrimmedLeft(181 + 3 * 87 + 20).withWidth(30));
-        auto fb = b.withTrimmedLeft(181 + 3 * 87 + 52);
+        tableButton->widget->setBounds(b.withTrimmedLeft(181 + 3 * 87).withWidth(16));
+        lockButton->widget->setBounds(b.withTrimmedLeft(181 + 3 * 87 + 20).withWidth(16));
+        fileLabel->setBounds(b.withTrimmedLeft(181 + 3 * 87 + 40).withWidth(30));
+        auto fb = b.withTrimmedLeft(181 + 3 * 87 + 72);
         prevFileButton->setBounds(fb.withWidth(16));
         nextFileButton->setBounds(fb.withTrimmedLeft(fb.getWidth() - 16));
         fileMenu->setBounds(fb.reduced(18, 0));
@@ -179,6 +189,16 @@ struct MappingDisplay : juce::Component,
     // Weak refs here since they are owned by the zoom viewport
     ZoneLayoutDisplay *mappingZones{nullptr};
     ZoneLayoutKeyboard *keyboard{nullptr};
+
+    // the table stands in for the zoomed grid, so it gets its own unzoomed keyboard
+    bool showZoneTable{false};
+    std::unique_ptr<shared::ZoneTable> zoneTable;
+    std::unique_ptr<ZoneLayoutKeyboard> tableKeyboard;
+    void setShowZoneTable(bool b, bool persist);
+    void rebuildZoneTable();
+    void syncZoneTableSelection(bool scrollToLead);
+    void zoneTableSelectionChanged(const std::vector<size_t> &sel, std::optional<size_t> lead);
+    bool zoneTableCellEdited(size_t row, int column, const std::string &text);
 
     bool isMovingKeyboard{false};
     bool isResizingKeyboard{false};

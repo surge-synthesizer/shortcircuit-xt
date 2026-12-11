@@ -346,13 +346,21 @@ SC_STREAMDEF(scxt::engine::Part::ZoneMappingItem,
                           {"kr", from.kr},
                           {"vr", from.vr},
                           {"name", from.name},
-                          {"features", from.features}};),
+                          {"features", from.features},
+                          {"rk", from.rootKey},
+                          {"vc", from.variantCount},
+                          {"gn", from.groupName},
+                          {"sn", from.sampleName}};),
              SC_TO({
                  findIf(v, "a", to.address);
                  findIf(v, "kr", to.kr);
                  findIf(v, "vr", to.vr);
                  findIf(v, "name", to.name);
                  findIf(v, "features", to.features);
+                 findIf(v, "rk", to.rootKey);
+                 findIf(v, "vc", to.variantCount);
+                 findIf(v, "gn", to.groupName);
+                 findIf(v, "sn", to.sampleName);
              }))
 
 SC_STREAMDEF(

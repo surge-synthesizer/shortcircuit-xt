@@ -212,6 +212,7 @@ void MacroMappingVariantPane::editorSelectionChanged()
 {
     if (editor->currentLeadZoneSelection.has_value())
         mappingDisplay->setLeadSelection(*(editor->currentLeadZoneSelection));
+    mappingDisplay->syncZoneTableSelection(true);
 
     sampleDisplay->rebuildForSelectedVariation(sampleDisplay->selectedVariation, true);
     // the sample data can land before the selection, so the lead zone may be new here
@@ -268,10 +269,28 @@ void GlyphToggleButton::paint(juce::Graphics &g)
         jcmp::GlyphPainter::paintGlyph(g, square(lb.withWidth(zw)), glyph, col);
         jcmp::GlyphPainter::paintGlyph(g, square(lb.withTrimmedLeft(zw)), *secondGlyph, col);
     }
+    else if (customGlyph)
+    {
+        customGlyph(g, square(getLocalBounds()), col);
+    }
     else
     {
         jcmp::GlyphPainter::paintGlyph(g, square(getLocalBounds()), glyph, col);
     }
+}
+
+// three rows of two cells under a filled header
+static void paintTableGlyph(juce::Graphics &g, const juce::Rectangle<int> &into,
+                            const juce::Colour &col)
+{
+    auto r = into.reduced(3).toFloat();
+    auto rowH = r.getHeight() / 4.f;
+    g.setColour(col);
+    g.fillRect(r.withHeight(rowH));
+    g.drawRect(r, 1.f);
+    for (int i = 2; i < 4; ++i)
+        g.fillRect(r.getX(), r.getY() + i * rowH - 0.5f, r.getWidth(), 1.f);
+    g.fillRect(r.getCentreX() - 0.5f, r.getY() + rowH, 1.f, r.getHeight() - rowH);
 }
 
 bool AutomapDropButton::allSingleSamples(const juce::StringArray &files)
@@ -422,6 +441,15 @@ MappingZoneHeader::MappingZoneHeader(MappingDisplay *d) : HasEditor(d->editor), 
             w->sendToSerialization(cmsg::SetZoneSolo(v));
     };
     addAndMakeVisible(*zoneSolo->widget);
+
+    tableButton = std::make_unique<toggle_t<GlyphToggleButton>>(d->showZoneTable);
+    tableButton->widget->customGlyph = paintTableGlyph;
+    tableButton->widget->setTitle("Show Zone Table");
+    tableButton->onValueChanged = [w = juce::Component::SafePointer(this)](bool v) {
+        if (w)
+            w->display->setShowZoneTable(v, true);
+    };
+    addAndMakeVisible(*(tableButton->widget));
 
     lockButton = std::make_unique<toggle_t<jcmp::ToggleButton>>(d->mappingLocked);
     lockButton->widget->setGlyph(jcmp::GlyphPainter::GlyphType::LOCK);

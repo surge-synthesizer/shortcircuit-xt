@@ -170,6 +170,9 @@ struct Part : MoveableOnly<Part>, SampleRateSupport
         VelocityRange vr;
         std::string name;
         int32_t features{0};
+        int16_t rootKey{60};
+        int32_t variantCount{1};
+        std::string groupName{}, sampleName{};
     };
     using zoneMappingItem_t = ZoneMappingItem; // legacy name from when we were a tuple
     typedef std::vector<ZoneMappingItem> zoneMappingSummary_t;
