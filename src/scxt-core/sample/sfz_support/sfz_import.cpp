@@ -213,7 +213,8 @@ bool isAllDigits(const std::string &s)
            std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; });
 }
 
-// Based on the sfzformat.cm aliases, try to rename known opcodes with SFZ v2 spelling
+// Based on the sfzformat.com aliases, rename known opcodes to their SFZ v2 spelling.
+// Done while headers are merged, so a region's alias overrides its group's v2 spelling
 std::string canonicalOpcodeName(const std::string &name)
 {
     struct Alias
@@ -231,6 +232,7 @@ std::string canonicalOpcodeName(const std::string &name)
             {"resonance_cc", "resonance_oncc"},
             {"amplitude_cc", "amplitude_oncc"},
         };
+        // Exclude envelope stages and keep reading the v1 spelling
         for (auto env : {"ampeg", "fileg"})
             for (auto stage : {"delay", "attack", "hold", "decay", "sustain", "release"})
                 res.push_back({std::string(env) + "_" + stage + "_oncc",
@@ -245,10 +247,10 @@ std::string canonicalOpcodeName(const std::string &name)
     return name;
 }
 
-// This is for <control> set_ccN=0..127, set_hdccN=0..1 and set_realccN=0..1 (deprecated in favour
-// of set_hdccN)
-// Returns the CC number and its value scaled to 0 to 1
-// nullopt if the opcode is unknown or the values are outside [0,127]
+// This is for <control> set_ccN=0..127, set_hdccN=0..1 and set_realccN=0..1 (deprecated in
+// favour of set_hdccN)
+// Returns the CC number and its value scaled and clamped to 0 to 1
+// nullopt if the opcode is unknown or the CC number is outside [0,127]
 std::optional<std::pair<int, float>> parseSetCC(const std::string &name, const std::string &value)
 {
     for (auto [prefix, scale] :
@@ -269,7 +271,7 @@ std::optional<std::pair<int, float>> parseSetCC(const std::string &name, const s
 }
 
 // Based on sfzformat.com, amplitude=0 should silence a region since it is a percentage
-// The region is not silent if it contains an amplitude opcode
+// The region is not silent if any other amplitude opcode could raise it (CC, LFO, EG, ...)
 bool regionIsSilent(std::initializer_list<const SFZParser::opCodes_t *> lists)
 {
     std::optional<std::string> amp;
@@ -296,7 +298,8 @@ void zonePlayback(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes,
         if (auto v = consumeOpcode(opCodes, key); v.has_value())
             db += (float)std::atof(v->c_str());
 
-    // Handle amplitude as a percentage and disregard negative values
+    // Handle amplitude as a percentage. A negative value inverts the signal, which is not
+    // supported, so only its magnitude is used and it is reported
     if (auto v = opCodes.find("amplitude"); v != opCodes.end() && !v->second.second)
     {
         auto pct = (float)std::atof(v->second.first.c_str());
@@ -321,7 +324,7 @@ void zonePlayback(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes,
         cents = (float)std::atof(v->c_str());
     if (auto v = consumeOpcode(opCodes, "tune"); v.has_value())
         cents = (float)std::atof(v->c_str());
-    // Add the header-level tunings add to the region
+    // Add the header-level tunings to the region
     for (auto key : {"group_tune", "master_tune", "global_tune"})
         if (auto v = consumeOpcode(opCodes, key); v.has_value())
             cents += (float)std::atof(v->c_str());
@@ -1007,9 +1010,10 @@ struct GroupRoute
     bool operator<(const GroupRoute &o) const { return tie() < o.tie(); }
 };
 
-bool importSFZ(const fs::path &f, engine::Engine &e)
+bool importSFZ(const fs::path &sfzPath, engine::Engine &e)
 {
-    // Make sample paths absolute so they can always be safely used by the case-ignoring fallback
+    // Make the .sfz path absolute, so the sample paths built from it are too and can always
+    // use the case-ignoring fallback
     std::error_code ec;
     auto f = fs::absolute(sfzPath, ec);
     if (ec)

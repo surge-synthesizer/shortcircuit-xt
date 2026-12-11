@@ -154,7 +154,7 @@ std::optional<fs::path> findPathIgnoringCase(const fs::path &p)
         {
             if (equalsIgnoringAsciiCase(it->path().filename().u8string(), want))
             {
-                // Ignore multiple matches, since it is not clear what to do with them
+                // Give up on multiple matches, since it is not clear which one is meant
                 if (match.has_value())
                     return std::nullopt;
                 match = it->path().filename();
@@ -192,7 +192,7 @@ ImporterContext::loadSampleFromDisk(std::initializer_list<fs::path> candidates,
         }
     }
 
-    // On absolute paths, if hothing was found, try again while ignoring case
+    // On absolute paths, if nothing was found, try again while ignoring case
     for (const auto &candidate : candidates)
     {
         if (!candidate.is_absolute())
