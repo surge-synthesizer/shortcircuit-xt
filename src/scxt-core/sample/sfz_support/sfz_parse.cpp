@@ -26,6 +26,7 @@
  */
 
 #include "sfz_parse.h"
+#include "infrastructure/filesystem_casesupport.h"
 #include <fstream>
 #include <sstream>
 #include <iostream>
@@ -403,12 +404,14 @@ void IncludeExpander::expand(const std::string &contents, const fs::path &includ
                     auto rel = fs::path{raw};
                     // ARIA resolves against the top level file; fall back to the
                     // including file's own directory so both conventions work.
-                    auto cand = (rootDir / rel).lexically_normal();
-                    if (!fs::exists(cand))
-                        cand = (includingDir / rel).lexically_normal();
+                    auto cand =
+                        infrastructure::caseInsensitiveResolve((rootDir / rel).lexically_normal());
+                    if (!cand)
+                        cand = infrastructure::caseInsensitiveResolve(
+                            (includingDir / rel).lexically_normal());
 
-                    if (fs::exists(cand))
-                        expandFile(cand, out);
+                    if (cand)
+                        expandFile(*cand, out);
                     else
                         onError("Unable to resolve #include \"" + raw + "\"");
                 }

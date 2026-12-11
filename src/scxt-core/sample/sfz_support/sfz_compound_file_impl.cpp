@@ -29,6 +29,7 @@
 
 #include "sample/compound_file.h"
 #include "sfz_parse.h"
+#include "infrastructure/filesystem_casesupport.h"
 
 namespace scxt::sample::compound
 {
@@ -60,9 +61,9 @@ std::vector<CompoundElement> getSFZCompoundList(const fs::path &p)
                     auto sampleFile = fs::path{sampleFileString};
                     auto samplePath = (sampleDir / sampleFile).lexically_normal();
 
-                    if (fs::exists(samplePath))
+                    if (auto onDisk = infrastructure::caseInsensitiveResolve(samplePath))
                     {
-                        samples.insert(samplePath);
+                        samples.insert(*onDisk);
                     }
                 }
             }
