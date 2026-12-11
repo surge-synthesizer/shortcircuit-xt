@@ -31,6 +31,7 @@
 #include "utils.h"
 #include "messaging/client/client_messages.h"
 #include "undo_manager/structure_undoable_items.h"
+#include "infrastructure/filesystem_casesupport.h"
 
 #include <cassert>
 #include <sstream>
@@ -111,17 +112,17 @@ ImporterContext::loadSampleFromDisk(std::initializer_list<fs::path> candidates,
     auto &sm = *engineRef.getSampleManager();
     for (const auto &candidate : candidates)
     {
-        if (fs::exists(candidate))
+        if (auto onDisk = infrastructure::caseInsensitiveResolve(candidate))
         {
-            if (auto sid = sm.loadSampleByPath(candidate))
+            if (auto sid = sm.loadSampleByPath(*onDisk))
                 return sid;
         }
         for (auto ext : extensionFallbacks)
         {
             auto withExt = fs::path{candidate.u8string() + ext};
-            if (fs::exists(withExt))
+            if (auto onDisk = infrastructure::caseInsensitiveResolve(withExt))
             {
-                if (auto sid = sm.loadSampleByPath(withExt))
+                if (auto sid = sm.loadSampleByPath(*onDisk))
                     return sid;
             }
         }

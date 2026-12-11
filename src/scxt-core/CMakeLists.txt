@@ -67,6 +67,7 @@ add_library(${PROJECT_NAME} STATIC
         tuning/scl_kbm.cpp
 
         infrastructure/file_map_view.cpp
+        infrastructure/filesystem_casesupport.cpp
 
         messaging/audio/audio_messages.cpp
         messaging/messaging.cpp

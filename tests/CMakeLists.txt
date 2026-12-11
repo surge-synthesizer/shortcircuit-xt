@@ -77,6 +77,7 @@ add_executable(scxt-test
 		voice_oversampling_tests.cpp
 		voice_display_tests.cpp
 		file_map_view_tests.cpp
+		filesystem_casesupport_tests.cpp
 		extension_guarantee_tests.cpp
 		browser_db_tests.cpp
 		ram_usage_tests.cpp

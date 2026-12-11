@@ -565,9 +565,8 @@ bool importAKP(const fs::path &path, engine::Engine &e)
                 continue;
 
             // AKP files reference samples by name without extension; the actual
-            // file on disk is .WAV or .AIF (and case may vary).
-            auto lsid =
-                ctx.loadSampleFromDisk({rootDir / z.sample}, {".WAV", ".wav", ".AIF", ".aif"});
+            // file on disk is .WAV or .AIF, in any case.
+            auto lsid = ctx.loadSampleFromDisk({rootDir / z.sample}, {".wav", ".aif"});
             if (!lsid)
                 continue;
 

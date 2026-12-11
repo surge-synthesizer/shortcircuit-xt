@@ -39,6 +39,7 @@
 #include "sample/import_support/import_filter.h"
 #include "sample/import_support/import_modulation.h"
 #include "sample/import_support/import_numeric.h"
+#include "infrastructure/filesystem_casesupport.h"
 #include "dsp/processor/processor.h"
 #include <cmath>
 
@@ -786,7 +787,8 @@ std::optional<scxt::SampleID> loadSampleFromEXS(const fs::path &p, int sampleInd
 
     auto &s = info.samples[sampleIndex];
     auto sp = fs::path{s.filePath} / s.fileName;
-    return sm->loadSampleByPath(sp);
+    // a miss keeps the original path so the load still reports it
+    return sm->loadSampleByPath(infrastructure::caseInsensitiveResolve(sp).value_or(sp));
 }
 
 // Holds dedup state for EXS mod-slot warnings across all zones of one import.
