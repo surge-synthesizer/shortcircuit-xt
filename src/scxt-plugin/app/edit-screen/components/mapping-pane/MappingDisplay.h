@@ -198,6 +198,7 @@ struct MappingDisplay : juce::Component,
     void rebuildZoneTable();
     void syncZoneTableSelection(bool scrollToLead);
     void zoneTableSelectionChanged(const std::vector<size_t> &sel, std::optional<size_t> lead);
+    bool zoneTableCellEdited(size_t row, int column, const std::string &text);
 
     bool isMovingKeyboard{false};
     bool isResizingKeyboard{false};

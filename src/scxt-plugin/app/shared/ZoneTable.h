@@ -30,6 +30,7 @@
 
 #include <functional>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -57,6 +58,8 @@ struct ZoneTableRow
 struct ZoneTable : juce::Component,
                    HasEditor,
                    juce::TableListBoxModel,
+                   juce::ScrollBar::Listener,
+                   juce::ComponentListener,
                    sst::jucegui::style::StyleConsumer
 {
     enum Column
@@ -68,7 +71,12 @@ struct ZoneTable : juce::Component,
         ROOT,
         VELOCITY,
         VARIANTS,
-        NOTES
+        NOTES,
+        // the ranges split one bound to a column, hidden unless asked for
+        KEY_START,
+        KEY_END,
+        VEL_START,
+        VEL_END
     };
 
     ZoneTable(SCXTEditor *e);
@@ -88,8 +96,22 @@ struct ZoneTable : juce::Component,
     void setSelection(const std::vector<size_t> &sel, std::optional<size_t> lead,
                       bool scrollToLead);
     void setColumnVisible(Column c, bool v);
+    void setColumnName(Column c, const std::string &name);
+    void setColumnWidth(Column c, int w);
+    // off keeps the widths and scrolls sideways instead
+    void setFitColumnsToWidth(bool b);
+    // a horizontal bar the parent places, so it can sit below other things
+    juce::ScrollBar *getDetachedHorizontalScrollBar();
     // so the editor's bindings, not the list, decide what delete does
     bool passDeleteKeyToParent{false};
+
+    // columns which take typing, on a double click or Return on the lead row
+    std::set<int> editableColumns;
+    // row as given; false keeps the editor open so the text can be fixed
+    std::function<bool(size_t, Column, const std::string &)> onCellEdited{nullptr};
+    void beginEdit(int sortedRow, int col);
+    void beginEditOfGivenRow(size_t given, int col) { beginEdit(sortedRowOf(given), col); }
+    bool isEditing() const { return editRowGiven.has_value(); }
 
     void resized() override;
     void paint(juce::Graphics &g) override;
@@ -102,6 +124,11 @@ struct ZoneTable : juce::Component,
     void paintCell(juce::Graphics &, int row, int col, int w, int h, bool selected) override;
     void sortOrderChanged(int col, bool forwards) override;
     void cellClicked(int row, int col, const juce::MouseEvent &) override;
+    void cellDoubleClicked(int row, int col, const juce::MouseEvent &) override;
+    void returnKeyPressed(int lastRowSelected) override;
+    void listWasScrolled() override;
+    void scrollBarMoved(juce::ScrollBar *bar, double newRangeStart) override;
+    void componentMovedOrResized(juce::Component &c, bool wasMoved, bool wasResized) override;
     void selectedRowsChanged(int lastRowSelected) override;
     juce::String getCellTooltip(int row, int col) override;
     // what a screen reader says for the row
@@ -115,6 +142,9 @@ struct ZoneTable : juce::Component,
 
     struct Table;
     std::unique_ptr<Table> table;
+    bool fitColumnsToWidth{true};
+    std::unique_ptr<juce::ScrollBar> detachedHBar;
+    void syncDetachedHBar();
     std::vector<ZoneTableRow> rows;
     std::vector<size_t> order;
     int sortColumn{0};
@@ -124,6 +154,25 @@ struct ZoneTable : juce::Component,
     std::vector<size_t> selectedAsGiven;
     std::optional<size_t> leadAsGiven;
     void applySelectionToTable(bool scrollToLead);
+    int sortedRowOf(size_t given) const;
+
+    struct CellEditor;
+    std::unique_ptr<CellEditor> cellEditor;
+    std::optional<size_t> editRowGiven;
+    int editColumn{0};
+    std::string editOriginal;
+    bool finishingEdit{false};
+    enum struct EditEnd
+    {
+        RETURN,
+        ESCAPE,
+        TAB_NEXT,
+        TAB_PREVIOUS,
+        FOCUS_LOST
+    };
+    void finishEdit(EditEnd how);
+    void positionCellEditor();
+    int nextEditableColumn(int col, int dir) const;
 };
 } // namespace scxt::ui::app::shared
 

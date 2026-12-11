@@ -30,7 +30,7 @@
 #include <algorithm>
 
 #include "app/SCXTEditor.h"
-#include "datamodel/metadata.h"
+#include "engine/mapping_text.h"
 #include "sst/jucegui/components/ScrollBar.h"
 
 namespace scxt::ui::app::shared
@@ -55,9 +55,36 @@ struct ZoneTable::Table : juce::TableListBox
     void resized() override
     {
         juce::TableListBox::resized();
-        auto w = getWidth() - 2 * getOutlineThickness() - getViewport()->getScrollBarThickness();
-        getHeader().resizeAllColumnsToFit(w);
+        if (owner->fitColumnsToWidth)
+        {
+            auto w =
+                getWidth() - 2 * getOutlineThickness() - getViewport()->getScrollBarThickness();
+            getHeader().resizeAllColumnsToFit(w);
+        }
         setMinimumContentWidth(getHeader().getTotalWidth());
+    }
+};
+
+struct ZoneTable::CellEditor : juce::TextEditor
+{
+    ZoneTable *owner{nullptr};
+    CellEditor(ZoneTable *o) : owner(o)
+    {
+        onReturnKey = [this]() { owner->finishEdit(EditEnd::RETURN); };
+        onEscapeKey = [this]() { owner->finishEdit(EditEnd::ESCAPE); };
+        onFocusLost = [this]() { owner->finishEdit(EditEnd::FOCUS_LOST); };
+        setDescription("Return sets it, Escape cancels, Tab moves to the next column");
+    }
+
+    bool keyPressed(const juce::KeyPress &k) override
+    {
+        if (k.isKeyCode(juce::KeyPress::tabKey))
+        {
+            owner->finishEdit(k.getModifiers().isShiftDown() ? EditEnd::TAB_PREVIOUS
+                                                             : EditEnd::TAB_NEXT);
+            return true;
+        }
+        return juce::TextEditor::keyPressed(k);
     }
 };
 
@@ -79,18 +106,39 @@ ZoneTable::ZoneTable(SCXTEditor *e)
     h.addColumn("Group", GROUP, 120, 40, -1, flags);
     h.addColumn("Zone", ZONE, 170, 40, -1, flags);
     h.addColumn("Sample", SAMPLE, 210, 40, -1, flags);
+    auto hidden = flags & ~juce::TableHeaderComponent::visible;
     h.addColumn("Keys", KEYS, 90, 40, -1, flags);
-    h.addColumn("Root", ROOT, 50, 30, -1, flags);
+    h.addColumn("Low Key", KEY_START, 64, 30, -1, hidden);
+    h.addColumn("High Key", KEY_END, 64, 30, -1, hidden);
+    h.addColumn("Root", ROOT, 60, 30, -1, flags);
     h.addColumn("Velocity", VELOCITY, 70, 40, -1, flags);
+    h.addColumn("Low Vel", VEL_START, 64, 30, -1, hidden);
+    h.addColumn("High Vel", VEL_END, 64, 30, -1, hidden);
     h.addColumn("Var", VARIANTS, 36, 30, -1, flags);
     h.addColumn("Notes", NOTES, 300, 40, -1, flags);
     h.setStretchToFitActive(true);
 
     addAndMakeVisible(*table);
+
+    cellEditor = std::make_unique<CellEditor>(this);
+    addChildComponent(*cellEditor);
+
     onThemeChanged();
 }
 
-ZoneTable::~ZoneTable() { table->setModel(nullptr); }
+ZoneTable::~ZoneTable()
+{
+    if (detachedHBar)
+    {
+        auto *vp = table->getViewport();
+        vp->getHorizontalScrollBar().removeListener(this);
+        if (auto *vc = vp->getViewedComponent())
+            vc->removeComponentListener(this);
+    }
+    // losing focus as it goes would commit into a table half torn down
+    cellEditor->onFocusLost = nullptr;
+    table->setModel(nullptr);
+}
 
 void ZoneTable::onThemeChanged()
 {
@@ -106,8 +154,24 @@ void ZoneTable::onThemeChanged()
     h.setColour(juce::TableHeaderComponent::highlightColourId, c(cm::accent_1a).withAlpha(0.3f));
     // the thumb a jucegui ScrollBar paints
     if (style())
-        table->getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId,
-                                                getColour(jcmp::ScrollBar::Styles::outline));
+    {
+        auto thumb = getColour(jcmp::ScrollBar::Styles::outline);
+        table->getVerticalScrollBar().setColour(juce::ScrollBar::thumbColourId, thumb);
+        if (detachedHBar)
+            detachedHBar->setColour(juce::ScrollBar::thumbColourId, thumb);
+    }
+
+    using te = juce::TextEditor;
+    cellEditor->setColour(te::backgroundColourId, c(cm::bg_1));
+    cellEditor->setColour(te::textColourId, c(cm::generic_content_highest));
+    cellEditor->setColour(te::outlineColourId, c(cm::accent_1a));
+    cellEditor->setColour(te::focusedOutlineColourId, c(cm::accent_1a));
+    cellEditor->setColour(te::highlightColourId, c(cm::accent_1a).withAlpha(0.3f));
+    cellEditor->setColour(te::highlightedTextColourId, c(cm::generic_content_highest));
+    cellEditor->setColour(juce::CaretComponent::caretColourId, c(cm::accent_1a));
+    cellEditor->setFont(editor->themeApplier.interMediumFor(12));
+    cellEditor->applyFontToAllText(editor->themeApplier.interMediumFor(12));
+    cellEditor->setIndents(3, 1);
     repaint();
 }
 
@@ -120,12 +184,181 @@ void ZoneTable::setRows(std::vector<ZoneTableRow> r)
     table->updateContent();
     if (onSelectionChanged)
         applySelectionToTable(false);
+    if (isEditing())
+    {
+        if (*editRowGiven < rows.size())
+            positionCellEditor();
+        else
+            finishEdit(EditEnd::ESCAPE);
+    }
     table->repaint();
 }
+
+int ZoneTable::sortedRowOf(size_t given) const
+{
+    for (size_t r = 0; r < order.size(); ++r)
+        if (order[r] == given)
+            return (int)r;
+    return -1;
+}
+
+int ZoneTable::nextEditableColumn(int col, int dir) const
+{
+    auto &h = table->getHeader();
+    auto n = h.getNumColumns(true);
+    // a column of 0 starts from the edge the direction moves away from
+    auto idx = col == 0 ? (dir > 0 ? -1 : n) : h.getIndexOfColumnId(col, true);
+    for (auto i = idx + dir; i >= 0 && i < n; i += dir)
+    {
+        auto id = h.getColumnIdOfIndex(i, true);
+        if (editableColumns.count(id))
+            return id;
+    }
+    return 0;
+}
+
+void ZoneTable::beginEdit(int sortedRow, int col)
+{
+    if (!onCellEdited || !editableColumns.count(col) || sortedRow < 0 ||
+        sortedRow >= (int)order.size())
+        return;
+    if (isEditing())
+        finishEdit(EditEnd::FOCUS_LOST);
+
+    editRowGiven = order[sortedRow];
+    editColumn = col;
+    const auto &r = rows[*editRowGiven];
+    editOriginal = cellText(r, col);
+
+    table->scrollToEnsureRowIsOnscreen(sortedRow);
+    cellEditor->setText(juce::String::fromUTF8(editOriginal.c_str()), false);
+    cellEditor->setTitle(table->getHeader().getColumnName(col) + " of " +
+                         juce::String::fromUTF8(r.zone.c_str()));
+    positionCellEditor();
+    cellEditor->setVisible(true);
+    cellEditor->grabKeyboardFocus();
+    cellEditor->selectAll();
+}
+
+void ZoneTable::positionCellEditor()
+{
+    if (!isEditing())
+        return;
+    auto row = sortedRowOf(*editRowGiven);
+    if (row < 0)
+        return;
+    auto r = table->getCellPosition(editColumn, row, true) + table->getPosition();
+    cellEditor->setBounds(r);
+}
+
+void ZoneTable::finishEdit(EditEnd how)
+{
+    if (finishingEdit || !isEditing())
+        return;
+    finishingEdit = true;
+
+    auto given = *editRowGiven;
+    auto col = editColumn;
+    auto text = cellEditor->getText().toStdString();
+    auto accepted = true;
+    if (how != EditEnd::ESCAPE && text != editOriginal && onCellEdited)
+        accepted = onCellEdited(given, (Column)col, text);
+
+    if (!accepted && how != EditEnd::FOCUS_LOST)
+    {
+        // left open so the text can be fixed
+        finishingEdit = false;
+        cellEditor->grabKeyboardFocus();
+        cellEditor->selectAll();
+        return;
+    }
+
+    editRowGiven.reset();
+    cellEditor->setVisible(false);
+    finishingEdit = false;
+
+    if (how == EditEnd::TAB_NEXT || how == EditEnd::TAB_PREVIOUS)
+    {
+        auto next = nextEditableColumn(col, how == EditEnd::TAB_NEXT ? 1 : -1);
+        if (next != 0)
+        {
+            beginEdit(sortedRowOf(given), next);
+            return;
+        }
+    }
+    if (how != EditEnd::FOCUS_LOST)
+        table->grabKeyboardFocus();
+}
+
+void ZoneTable::cellDoubleClicked(int row, int col, const juce::MouseEvent &)
+{
+    beginEdit(row, col);
+}
+
+void ZoneTable::returnKeyPressed(int lastRowSelected)
+{
+    beginEdit(lastRowSelected, nextEditableColumn(0, 1));
+}
+
+void ZoneTable::listWasScrolled() { positionCellEditor(); }
 
 void ZoneTable::setMultipleSelectionEnabled(bool b) { table->setMultipleSelectionEnabled(b); }
 
 void ZoneTable::setColumnVisible(Column c, bool v) { table->getHeader().setColumnVisible(c, v); }
+
+void ZoneTable::setColumnWidth(Column c, int w) { table->getHeader().setColumnWidth(c, w); }
+
+void ZoneTable::setFitColumnsToWidth(bool b)
+{
+    fitColumnsToWidth = b;
+    table->getHeader().setStretchToFitActive(b);
+    table->resized();
+}
+
+juce::ScrollBar *ZoneTable::getDetachedHorizontalScrollBar()
+{
+    if (!detachedHBar)
+    {
+        auto sb = std::make_unique<jcmp::ScrollBar>(false);
+        sb->setAutoHide(false);
+        sb->addListener(this);
+        detachedHBar = std::move(sb);
+
+        auto *vp = table->getViewport();
+        // the table's own bar stays hidden but still tracks, so it drives the detached one
+        vp->setScrollBarsShown(true, false, false, true);
+        vp->getHorizontalScrollBar().addListener(this);
+        if (auto *vc = vp->getViewedComponent())
+            vc->addComponentListener(this);
+        syncDetachedHBar();
+    }
+    return detachedHBar.get();
+}
+
+void ZoneTable::syncDetachedHBar()
+{
+    if (!detachedHBar)
+        return;
+    auto &ib = table->getViewport()->getHorizontalScrollBar();
+    detachedHBar->setRangeLimits(ib.getRangeLimit(), juce::dontSendNotification);
+    detachedHBar->setCurrentRange(ib.getCurrentRange(), juce::dontSendNotification);
+}
+
+void ZoneTable::scrollBarMoved(juce::ScrollBar *bar, double newRangeStart)
+{
+    auto *vp = table->getViewport();
+    if (detachedHBar && bar == detachedHBar.get())
+        vp->setViewPosition((int)newRangeStart, vp->getViewPositionY());
+    else
+        syncDetachedHBar();
+}
+
+void ZoneTable::componentMovedOrResized(juce::Component &, bool, bool) { syncDetachedHBar(); }
+
+void ZoneTable::setColumnName(Column c, const std::string &name)
+{
+    table->getHeader().setColumnName(c, juce::String::fromUTF8(name.c_str()));
+}
 
 void ZoneTable::setSelection(const std::vector<size_t> &sel, std::optional<size_t> lead,
                              bool scrollToLead)
@@ -205,6 +438,14 @@ void ZoneTable::resort()
             return std::tie(a.velStart, a.velEnd) < std::tie(b.velStart, b.velEnd);
         case VARIANTS:
             return a.variants < b.variants;
+        case KEY_START:
+            return a.keyStart < b.keyStart;
+        case KEY_END:
+            return a.keyEnd < b.keyEnd;
+        case VEL_START:
+            return a.velStart < b.velStart;
+        case VEL_END:
+            return a.velEnd < b.velEnd;
         default:
             return cellText(a, sortColumn) < cellText(b, sortColumn);
         }
@@ -214,16 +455,17 @@ void ZoneTable::resort()
     });
 }
 
-void ZoneTable::resized() { table->setBounds(getLocalBounds()); }
+void ZoneTable::resized()
+{
+    table->setBounds(getLocalBounds());
+    syncDetachedHBar();
+}
 
 void ZoneTable::paint(juce::Graphics &g) {}
 
 int ZoneTable::getNumRows() { return (int)rows.size(); }
 
-std::string ZoneTable::keyName(int key)
-{
-    return datamodel::pmd().asMIDINote().valueToString(key).value_or(std::to_string(key));
-}
+std::string ZoneTable::keyName(int key) { return engine::mapping_text::keyName(key); }
 
 std::string ZoneTable::cellText(const ZoneTableRow &r, int col) const
 {
@@ -247,6 +489,14 @@ std::string ZoneTable::cellText(const ZoneTableRow &r, int col) const
         return std::to_string(r.variants);
     case NOTES:
         return r.notes;
+    case KEY_START:
+        return keyName(r.keyStart);
+    case KEY_END:
+        return keyName(r.keyEnd);
+    case VEL_START:
+        return std::to_string(r.velStart);
+    case VEL_END:
+        return std::to_string(r.velEnd);
     default:
         return {};
     }
@@ -270,8 +520,10 @@ void ZoneTable::paintCell(juce::Graphics &g, int row, int col, int w, int h, boo
     const auto &r = rows[order[row]];
     using cm = theme::ColorMap;
 
-    auto changed = (col == GROUP && r.groupChanged) || (col == KEYS && r.keysChanged) ||
-                   (col == ROOT && r.rootChanged) || (col == VELOCITY && r.velChanged) ||
+    auto isKeys = col == KEYS || col == KEY_START || col == KEY_END;
+    auto isVel = col == VELOCITY || col == VEL_START || col == VEL_END;
+    auto changed = (col == GROUP && r.groupChanged) || (isKeys && r.keysChanged) ||
+                   (col == ROOT && r.rootChanged) || (isVel && r.velChanged) ||
                    (col == VARIANTS && r.variantsChanged);
     auto colour = editor->themeColor(cm::generic_content_high);
     if (col == NOTES)
@@ -295,6 +547,7 @@ void ZoneTable::sortOrderChanged(int col, bool forwards)
     table->updateContent();
     if (onSelectionChanged)
         applySelectionToTable(true);
+    positionCellEditor();
     table->repaint();
 }
 
@@ -308,7 +561,12 @@ juce::String ZoneTable::getCellTooltip(int row, int col)
 {
     if (row < 0 || row >= (int)order.size())
         return {};
-    return juce::String::fromUTF8(cellText(rows[order[row]], col).c_str());
+    const auto &r = rows[order[row]];
+    auto t = cellText(r, col);
+    // a renamed zone hides which sample it plays when there is no sample column
+    if (col == ZONE && !table->getHeader().isColumnVisible(SAMPLE) && r.sample != r.zone)
+        t += " (" + r.sample + ")";
+    return juce::String::fromUTF8(t.c_str());
 }
 
 juce::String ZoneTable::rowName(int row)
@@ -316,9 +574,11 @@ juce::String ZoneTable::rowName(int row)
     if (row < 0 || row >= (int)order.size())
         return {};
     const auto &r = rows[order[row]];
-    std::string s = r.zone + ", sample " + r.sample + ", group " + r.group + ", keys " +
-                    cellText(r, KEYS) + ", root " + cellText(r, ROOT) + ", velocity " +
-                    cellText(r, VELOCITY);
+    std::string s = r.zone;
+    if (r.sample != r.zone)
+        s += ", sample " + r.sample;
+    s += ", group " + r.group + ", keys " + cellText(r, KEYS) + ", root " + cellText(r, ROOT) +
+         ", velocity " + cellText(r, VELOCITY);
     if (r.variants > 1)
         s += ", " + std::to_string(r.variants) + " variants";
     if (!r.notes.empty())
