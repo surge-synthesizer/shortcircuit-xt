@@ -42,7 +42,9 @@
 #include "configuration.h"
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <algorithm>
+#include <optional>
 #include <unordered_map>
 #include <sstream>
 
@@ -205,13 +207,96 @@ void zoneGeometry(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes, int &
     mp.velocityRange.normalize();
 }
 
-void zonePlayback(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes)
+bool isAllDigits(const std::string &s)
+{
+    return !s.empty() &&
+           std::all_of(s.begin(), s.end(), [](char c) { return c >= '0' && c <= '9'; });
+}
+
+// Based on the sfzformat.com aliases, rename known opcodes to their SFZ v2 spelling.
+// Done while headers are merged, so a region's alias overrides its group's v2 spelling
+std::string canonicalOpcodeName(const std::string &name)
+{
+    struct Alias
+    {
+        std::string from, to;
+    };
+    static const std::vector<Alias> ccAliases = [] {
+        std::vector<Alias> res{
+            {"gain_cc", "volume_oncc"},
+            {"gain_oncc", "volume_oncc"},
+            {"pan_cc", "pan_oncc"},
+            {"tune_cc", "pitch_oncc"},
+            {"tune_oncc", "pitch_oncc"},
+            {"cutoff_cc", "cutoff_oncc"},
+            {"resonance_cc", "resonance_oncc"},
+            {"amplitude_cc", "amplitude_oncc"},
+        };
+        // Exclude envelope stages and keep reading the v1 spelling
+        for (auto env : {"ampeg", "fileg"})
+            for (auto stage : {"delay", "attack", "hold", "decay", "sustain", "release"})
+                res.push_back({std::string(env) + "_" + stage + "_oncc",
+                               std::string(env) + "_" + stage + "cc"});
+        return res;
+    }();
+
+    for (const auto &a : ccAliases)
+        if (name.size() > a.from.size() && name.compare(0, a.from.size(), a.from) == 0 &&
+            isAllDigits(name.substr(a.from.size())))
+            return a.to + name.substr(a.from.size());
+    return name;
+}
+
+// This is for <control> set_ccN=0..127, set_hdccN=0..1 and set_realccN=0..1 (deprecated in
+// favour of set_hdccN)
+// Returns the CC number and its value scaled and clamped to 0 to 1
+// nullopt if the opcode is unknown or the CC number is outside [0,127]
+std::optional<std::pair<int, float>> parseSetCC(const std::string &name, const std::string &value)
+{
+    for (auto [prefix, scale] :
+         {std::pair<const char *, float>{"set_cc", 127.f}, {"set_hdcc", 1.f}, {"set_realcc", 1.f}})
+    {
+        auto plen = std::strlen(prefix);
+        if (name.size() > plen && name.compare(0, plen, prefix) == 0 &&
+            isAllDigits(name.substr(plen)))
+        {
+            auto cc = std::atoi(name.c_str() + plen);
+            if (cc < 0 || cc > 127)
+                return std::nullopt;
+            auto v = (float)std::atof(value.c_str()) / scale;
+            return std::make_pair(cc, std::clamp(v, 0.f, 1.f));
+        }
+    }
+    return std::nullopt;
+}
+
+void zonePlayback(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes,
+                  import_support::ImporterContext &ctx)
 {
     auto &mp = zn->mapping;
 
-    if (auto v = consumeOpcode(opCodes, "volume"); v.has_value())
+    // volumes are all gains (dB) so they must be added
+    float db{0.f};
+    for (auto key : {"volume", "group_volume", "master_volume", "global_volume"})
+        if (auto v = consumeOpcode(opCodes, key); v.has_value())
+            db += (float)std::atof(v->c_str());
+
+    mp.amplitude = db;
+
+    // amplitude is a linear percentage of full level, so it goes to the zone's output gain,
+    // which is linear too (stored as a cube root) and reaches true silence at 0, where the
+    // mapping volume above stops at -36dB. A zone at amplitude=0 is still made, as SFZ still
+    // plays the region (it can choke others and keeps its round robin slot). ARIA does not
+    // clamp amplitude to 100; the output gain stops at +12dB. A negative value inverts the
+    // signal, which is not supported, so only its magnitude is used and it is reported.
+    if (auto v = consumeOpcode(opCodes, "amplitude"); v.has_value())
     {
-        mp.amplitude = std::atof(v->c_str()); // decibels
+        auto pct = (float)std::atof(v->c_str());
+        if (pct < 0.f)
+            ctx.unsupported("SFZ amplitude", "negative values (phase inversion)");
+        static const float maxOutputAmplitude = import_support::dBToCubicAttenuation(12.f);
+        zn->outputInfo.amplitude =
+            std::min((float)std::cbrt(std::fabs(pct) / 100.f), maxOutputAmplitude);
     }
 
     if (auto v = consumeOpcode(opCodes, "pan"); v.has_value())
@@ -225,6 +310,10 @@ void zonePlayback(std::unique_ptr<engine::Zone> &zn, opCodeMap_t &opCodes)
         cents = (float)std::atof(v->c_str());
     if (auto v = consumeOpcode(opCodes, "tune"); v.has_value())
         cents = (float)std::atof(v->c_str());
+    // Add the header-level tunings to the region
+    for (auto key : {"group_tune", "master_tune", "global_tune"})
+        if (auto v = consumeOpcode(opCodes, key); v.has_value())
+            cents += (float)std::atof(v->c_str());
     int semis{0};
     if (auto v = consumeOpcode(opCodes, "transpose"); v.has_value())
         semis = std::atoi(v->c_str());
@@ -1087,7 +1176,7 @@ bool importSFZ(const fs::path &f, engine::Engine &e)
             for (const auto *l : std::initializer_list<const SFZParser::opCodes_t *>{
                      &currentGlobalOpcodes, &currentMasterOpcodes, &currentGroupOpcodes, &list})
                 for (const auto &oc : *l)
-                    mergedOpcodes[oc.name] = {oc.value, false};
+                    mergedOpcodes[canonicalOpcodeName(oc.name)] = {oc.value, false};
 
             // Already used
             consumeOpcode(mergedOpcodes, "sample");
@@ -1191,7 +1280,7 @@ bool importSFZ(const fs::path &f, engine::Engine &e)
                 group->outputInfo.velocitySensitivity = vt * vt;
             }
 
-            zonePlayback(zn, mergedOpcodes);
+            zonePlayback(zn, mergedOpcodes, ctx);
             auto randSlice = zoneRandSlice(mergedOpcodes);
             if (randSlice && headerDice)
             {
@@ -1238,6 +1327,22 @@ bool importSFZ(const fs::path &f, engine::Engine &e)
                 // depth at one octave = 12 * cents/100 = cents * 0.12 semis.
                 zoneParamKeytrack(mergedOpcodes, ctx, *zn, "fil", cutoffTarget,
                                   [](float v) { return v * 0.12f; });
+
+                // fil_veltrack: the cutoff change, in cents, at full velocity
+                if (auto v = consumeOpcode(mergedOpcodes, "fil_veltrack"); v.has_value())
+                {
+                    float cents = (float)std::atof(v->c_str());
+                    if (cents != 0.f)
+                    {
+                        import_support::addImportedModRoute(
+                            *zn, ctx,
+                            {
+                                .source = import_support::ImportedSource::velocity(),
+                                .target = cutoffTarget(),
+                                .depth = cents / 100.f,
+                            });
+                    }
+                }
             }
 
             // Volume / pan / pitch mods
@@ -1370,6 +1475,14 @@ bool importSFZ(const fs::path &f, engine::Engine &e)
                 else if (oc.name == "octave_offset")
                 {
                     octaveOffset = std::atoi(oc.value.c_str());
+                }
+                else if (auto initialCC = parseSetCC(oc.name, oc.value); initialCC.has_value())
+                {
+                    // Starting CC values (set_ccN 0..127; set_hdccN and its deprecated
+                    // alias set_realccN 0..1), so CC-driven levels and filters begin where
+                    // the instrument expects. The part keeps them until the host sends that
+                    // CC; they are runtime state and are not saved with the patch.
+                    ctx.getPart().midiCCValues[initialCC->first] = initialCC->second;
                 }
                 else
                 {
