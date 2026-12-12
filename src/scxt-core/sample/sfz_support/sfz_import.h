@@ -30,10 +30,14 @@
 
 #include "filesystem/import.h"
 #include <engine/engine.h>
+#include <string>
 
 namespace scxt::sfz_support
 {
 bool importSFZ(const fs::path &, engine::Engine &);
-}
+
+// a key opcode value, as a number or a name like c#4 or bb3
+int parseMidiNote(const std::string &s, int octaveOffset);
+} // namespace scxt::sfz_support
 
 #endif // SHORTCIRCUITXT_SFZ_IMPORT_H

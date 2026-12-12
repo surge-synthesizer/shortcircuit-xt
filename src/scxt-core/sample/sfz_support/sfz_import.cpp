@@ -50,23 +50,26 @@
 
 namespace scxt::sfz_support
 {
-int parseMidiNote(const std::string &s, int offset)
+int parseMidiNote(const std::string &str, int offset)
 {
     static constexpr int noteShift[7] = {-3, -1, 0, 2, 4, 5, 7};
     static constexpr int octShift[7] = {1, 1, 0, 0, 0, 0, 0};
+    auto s = str.c_str();
+    while (*s == ' ' || *s == '\t')
+        s++;
     if ((s[0] >= 'a' && s[0] <= 'g') || (s[0] >= 'A' && s[0] <= 'G'))
     {
-        auto bn = std::clamp((int)std::tolower(s[0]) - (int)'a', 0, 7);
+        auto bn = (int)std::tolower(s[0]) - (int)'a';
         int oct = 4;
         auto diff = 0;
         if (s[1] == '#' || s[1] == 'b')
         {
-            diff = s[1] == '#' ? 1 : 0;
-            oct = std::atol(s.c_str() + 2);
+            diff = s[1] == '#' ? 1 : -1;
+            oct = std::atol(s + 2);
         }
         else
         {
-            oct = std::atol(s.c_str() + 1);
+            oct = std::atol(s + 1);
         }
 
         // C4 is 60 so
@@ -76,7 +79,7 @@ int parseMidiNote(const std::string &s, int offset)
 
         return res;
     }
-    return std::atol(s.c_str());
+    return std::atol(s);
 }
 
 using opCodeMap_t = std::map<std::string, std::pair<std::string, bool>>;
