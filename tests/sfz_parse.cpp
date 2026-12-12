@@ -27,6 +27,7 @@
 
 #include "catch2/catch2.hpp"
 #include "sample/sfz_support/sfz_parse.h"
+#include "sample/sfz_support/sfz_import.h"
 
 #ifndef SCXT_TEST_SOURCE_DIR
 #define SCXT_TEST_SOURCE_DIR ""
@@ -403,6 +404,65 @@ group=1 off_by=1 off_mode=normal
         auto res = p.parse(anSFZ);
         REQUIRE(res.size() == 15);
     }
+
+    SECTION("A block comment can butt up against the next token")
+    {
+        // GH 2870: the character after `*/` was dropped
+        auto check = [](const std::string &sfz, size_t headers) {
+            INFO("sfz is '" << sfz << "'");
+            CountingParser cp;
+            auto res = cp.p.parse(sfz);
+            REQUIRE(cp.errors.empty());
+            REQUIRE(res.size() == headers);
+            return res;
+        };
+
+        auto res = check("/* comment */<region> sample=a.wav", 1);
+        REQUIRE(res[0].first.type == scxt::sfz_support::SFZParser::Header::region);
+        REQUIRE(opcodeNamed(res, "sample") == "a.wav");
+
+        res = check("<region> /* x */sample=a.wav", 1);
+        REQUIRE(res[0].second.size() == 1);
+        REQUIRE(opcodeNamed(res, "sample") == "a.wav");
+
+        res = check("<region>key=60/* x */lokey=50", 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+        REQUIRE(opcodeNamed(res, "lokey") == "50");
+
+        res = check("<region>sample=a.wav/* x */<group>key=60", 2);
+        REQUIRE(res[1].first.type == scxt::sfz_support::SFZParser::Header::group);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        res = check("/* a *//* b */<region>key=60", 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        res = check("/* a */// b\n<region>key=60", 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        res = check("/**/<region>key=60", 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        res = check("/***/<region>key=60", 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        // `/*/` opens a comment and does not close it
+        res = check("/*/ key=1 */<region>key=60", 1);
+        REQUIRE(res[0].second.size() == 1);
+        REQUIRE(opcodeNamed(res, "key") == "60");
+
+        res = check("<region>key=60 /* a\nb\n*/lokey=50", 1);
+        REQUIRE(opcodeNamed(res, "lokey") == "50");
+
+        check("<region>key=60 /* never closed <group>lokey=50", 1);
+    }
+
+    SECTION("A newline right after a block comment still counts")
+    {
+        CountingParser cp;
+        cp.p.parse(std::string("/* a */\n/* b */\n!"));
+        REQUIRE(cp.errors.size() == 1);
+        REQUIRE(cp.errors[0] == "Invalid syntax at 3");
+    }
 }
 
 TEST_CASE("SFZ Include", "[sfz]")
@@ -628,5 +688,67 @@ TEST_CASE("SFZ Define", "[sfz]")
         for (const auto &[hdr, opcodes] : doc)
             for (const auto &oc : opcodes)
                 REQUIRE(oc.value.find('$') == std::string::npos);
+    }
+}
+
+TEST_CASE("SFZ Note Names", "[sfz]")
+{
+    using scxt::sfz_support::parseMidiNote;
+
+    SECTION("Naturals, sharps and numbers")
+    {
+        REQUIRE(parseMidiNote("c4", 0) == 60);
+        REQUIRE(parseMidiNote("C4", 0) == 60);
+        REQUIRE(parseMidiNote("a4", 0) == 69);
+        REQUIRE(parseMidiNote("b3", 0) == 59);
+        REQUIRE(parseMidiNote("c#4", 0) == 61);
+        REQUIRE(parseMidiNote("g#6", 0) == 92);
+        REQUIRE(parseMidiNote("c-1", 0) == 0);
+        REQUIRE(parseMidiNote("g9", 0) == 127);
+        REQUIRE(parseMidiNote("60", 0) == 60);
+    }
+
+    SECTION("Flats are a semitone down")
+    {
+        // GH 2870
+        REQUIRE(parseMidiNote("bb3", 0) == 58);
+        REQUIRE(parseMidiNote("db4", 0) == 61);
+        REQUIRE(parseMidiNote("Db4", 0) == 61);
+        REQUIRE(parseMidiNote("Bb3", 0) == 58);
+        REQUIRE(parseMidiNote("ab4", 0) == 68);
+        REQUIRE(parseMidiNote("db-1", 0) == 1);
+    }
+
+    SECTION("Enharmonics across the octave line")
+    {
+        REQUIRE(parseMidiNote("cb4", 0) == 59);
+        REQUIRE(parseMidiNote("b#3", 0) == 60);
+        REQUIRE(parseMidiNote("fb4", 0) == 64);
+        REQUIRE(parseMidiNote("e#4", 0) == 65);
+    }
+
+    SECTION("Octave offset shifts whole octaves")
+    {
+        REQUIRE(parseMidiNote("bb3", 1) == 70);
+        REQUIRE(parseMidiNote("db4", -1) == 49);
+        // a number is a number
+        REQUIRE(parseMidiNote("60", 1) == 60);
+        REQUIRE(parseMidiNote("60", -1) == 60);
+    }
+
+    SECTION("Leading whitespace is skipped")
+    {
+        REQUIRE(parseMidiNote(" c4", 0) == 60);
+        REQUIRE(parseMidiNote("\tbb3", 0) == 58);
+        REQUIRE(parseMidiNote(" 60", 0) == 60);
+    }
+
+    SECTION("A note name from a parsed opcode")
+    {
+        auto p = scxt::sfz_support::SFZParser();
+        auto res = p.parse(std::string("<region>lokey= bb3 hikey=db4/* x */key=eb4"));
+        REQUIRE(parseMidiNote(opcodeNamed(res, "lokey"), 0) == 58);
+        REQUIRE(parseMidiNote(opcodeNamed(res, "hikey"), 0) == 61);
+        REQUIRE(parseMidiNote(opcodeNamed(res, "key"), 0) == 63);
     }
 }

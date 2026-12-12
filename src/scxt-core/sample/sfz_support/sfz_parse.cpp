@@ -616,7 +616,8 @@ SFZParser::document_t SFZParser::parse(const std::string &s)
             if (c == '*' && cn == '/')
             {
                 state = NOTHING;
-                cp += 2;
+                // onto the '/', which the loop steps past
+                cp++;
             }
         }
         break;
