@@ -138,9 +138,9 @@ struct AKPContext
 
 struct KLOC
 {
-    uint16_t lo, hi;
-    uint16_t semi, fine;
-    uint16_t grp;
+    uint16_t lo{0}, hi{127};
+    int16_t semi{0}, fine{0};
+    uint16_t grp{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -148,8 +148,8 @@ struct KLOC
             return;
         lo = (uint8_t)data[4];
         hi = (uint8_t)data[5];
-        semi = (uint8_t)data[6];
-        fine = (uint8_t)data[7];
+        semi = (int8_t)data[6];
+        fine = (int8_t)data[7];
         grp = (uint8_t)data[14];
     }
 };
@@ -304,8 +304,8 @@ struct GLOBAL_OUT
 
 struct GLOBAL_TUNE
 {
-    int8_t semi, fine;
-    int8_t detune[12];
+    int8_t semi{0}, fine{0};
+    int8_t detune[12]{};
     uint8_t pbUp, pbDown;
     uint8_t bendMode;
     int8_t aftertouch;
@@ -551,6 +551,10 @@ bool importAKP(const fs::path &path, engine::Engine &e)
     std::set<int> reportedAkpModSources;    // dedupe mod-source warnings per import
     std::set<int> reportedAkpModDests;      // dedupe mod-dest warnings per import
 
+    if (std::any_of(std::begin(akp.tune.detune), std::end(akp.tune.detune),
+                    [](auto d) { return d != 0; }))
+        ctx.unsupported("AKP program tune", "per-note detune");
+
     for (size_t i = 0; i < akp.keygroups.size(); ++i)
     {
         const auto &kg = akp.keygroups[i];
@@ -575,6 +579,10 @@ bool importAKP(const fs::path &path, engine::Engine &e)
             // to the midpoint of the key range; if the sample carries a root
             // (e.g. WAV smpl chunk), attachToSample below will overwrite via
             // Zone::ROOTKEY_ONLY.
+            // tune stacks: zone on top of keygroup on top of program
+            auto semis = z.semiTune + kg.kloc.semi + akp.tune.semi;
+            auto cents = z.fineTune + kg.kloc.fine + akp.tune.fine;
+
             auto zn = std::make_unique<engine::Zone>(*lsid);
             zn->engine = &e;
             import_support::importZoneMapping(
@@ -585,8 +593,7 @@ bool importAKP(const fs::path &path, engine::Engine &e)
                     .keyEnd = kg.kloc.hi,
                     .velStart = z.lov,
                     .velEnd = z.hiv,
-                    .pitchOffsetSemitones =
-                        z.semiTune + import_support::centsToSemitones((float)z.fineTune),
+                    .pitchOffsetSemitones = semis + import_support::centsToSemitones((float)cents),
                 });
 
             // Zone-level pan and level (per ZONE struct). AKP pan is -50..50;
@@ -901,10 +908,10 @@ void dumpAkaiToLog(const fs::path &path)
  * ---------------------------
  *  - akp.out (loudness, ampMod1/2, panMod1/2/3, velSens): program-wide
  *    output settings. Some map to Part-level config, some to Group-level.
- *  - akp.tune (semi, fine, detune[12], pbUp, pbDown, bendMode, aftertouch):
- *    program-wide tuning + per-note detune. pbUp/pbDown could go to Zone
+ *  - akp.tune (detune[12], pbUp, pbDown, bendMode, aftertouch): semi/fine are
+ *    folded into each zone's pitch offset. pbUp/pbDown could go to Zone
  *    pbUp/pbDown; detune[12] is a per-pitch-class tuning table SCXT doesn't
- *    currently have a direct equivalent for.
+ *    currently have a direct equivalent for, so it is reported as unsupported.
  *  - akp.lfos[0..1] (GLOBAL_LFO): the two AKP "global" LFOs distinct from
  *    keygroup LFOs. Need a Group-level or Part-level LFO host, plus the same
  *    mod-route expansion noted above.
