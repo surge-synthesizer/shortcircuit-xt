@@ -40,6 +40,7 @@
 #include "engine/zone.h"
 #include "modulation/voice_matrix.h"
 #include "patch_io/patch_io.h"
+#include "sample/exs_support/exs_import.h"
 
 #ifndef SCXT_TEST_SOURCE_DIR
 #define SCXT_TEST_SOURCE_DIR ""
@@ -418,6 +419,84 @@ TEST_CASE("Import EXS fixture", "[importer]")
         for (auto &z : g->getZones())
             CHECK(z->mapping.pbUseGroup);
     }
+}
+
+namespace
+{
+struct ExsZoneView
+{
+    std::string group;
+    int keyStart, keyEnd;
+};
+
+std::vector<ExsZoneView> exsZoneViews(scxt::engine::Part &part)
+{
+    std::vector<ExsZoneView> res;
+    for (auto &g : part.getGroups())
+        for (auto &z : g->getZones())
+            res.push_back(
+                {g->name, z->mapping.keyboardRange.keyStart, z->mapping.keyboardRange.keyEnd});
+    std::sort(res.begin(), res.end(), [](auto &a, auto &b) { return a.keyStart < b.keyStart; });
+    return res;
+}
+} // namespace
+
+// deleted zones and groups stay in the file and keep their index slots
+TEST_CASE("Import EXS skips deleted objects", "[importer]")
+{
+    auto p = fixturePath("exs/synthetic/deleted-objects.exs");
+    INFO("fixture=" << p.string());
+    REQUIRE(fs::exists(p));
+
+    ImporterFixture f;
+    f.loadSample(p);
+
+    auto &part = f.part0();
+    REQUIRE(part.getGroups().size() == 2);
+    CHECK(part.getGroups()[0]->name == "Group Normal");
+    CHECK(part.getGroups()[1]->name == "Group Normal 2");
+
+    auto zones = exsZoneViews(part);
+    REQUIRE(zones.size() == 2);
+    CHECK(zones[0].group == "Group Normal");
+    CHECK(zones[0].keyStart == 0);
+    CHECK(zones[0].keyEnd == 59);
+    CHECK(zones[1].group == "Group Normal 2");
+    CHECK(zones[1].keyStart == 60);
+    CHECK(zones[1].keyEnd == 127);
+
+    auto elements = scxt::exs_support::getEXSCompoundElements(p);
+    REQUIRE(elements.size() == 2);
+    CHECK(elements[0].sampleIndex == 0);
+    CHECK(elements[1].sampleIndex == 1);
+}
+
+// older big endian files carry 72 byte group blocks, which used to drop every zone
+TEST_CASE("Import EXS short big endian group block", "[importer]")
+{
+    auto p = fixturePath("exs/synthetic/short-group-bigendian.exs");
+    INFO("fixture=" << p.string());
+    REQUIRE(fs::exists(p));
+
+    ImporterFixture f;
+    f.loadSample(p);
+
+    auto &part = f.part0();
+    REQUIRE(part.getGroups().size() == 1);
+    CHECK(part.getGroups()[0]->name == "Group Short");
+
+    auto zones = exsZoneViews(part);
+    REQUIRE(zones.size() == 2);
+    CHECK(zones[0].keyStart == 0);
+    CHECK(zones[0].keyEnd == 63);
+    CHECK(zones[1].keyStart == 64);
+    CHECK(zones[1].keyEnd == 127);
+    for (auto &g : part.getGroups())
+        for (auto &z : g->getZones())
+        {
+            CHECK(z->mapping.velocityRange.velStart == 1);
+            CHECK(z->mapping.velocityRange.velEnd == 127);
+        }
 }
 
 TEST_CASE("Import multisample fixture", "[importer]")
