@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -354,6 +355,40 @@ TEST_CASE("Import AKAI fixture", "[importer]")
             if (z->mapping.keyboardRange.keyEnd > 0)
                 anyMappedRange = true;
     CHECK(anyMappedRange);
+}
+
+TEST_CASE("Import AKAI stacks program, keygroup and zone tune", "[importer]")
+{
+    // POWER SECT S with tune bytes set; program tune is +1 semi -25 cents
+    auto p = fixturePath("akai_s6k/TUNED SECT S.AKP");
+    INFO("fixture=" << p.string());
+    REQUIRE(fs::exists(p));
+
+    ImporterFixture f;
+    f.loadSample(p);
+
+    // keyed by each keygroup's low key
+    std::map<int, float> expected{
+        {24, -2.f - 0.10f + 0.75f},  // keygroup -2 semi -10 cents
+        {42, 3.f + 0.20f + 0.75f},   // zone +3 semi +20 cents
+        {54, 0.75f},                 // keygroup +1/+40 cancels zone -1/-40
+        {66, -36.f - 0.50f + 0.75f}, // keygroup at the bottom of its range
+        {78, 0.75f},
+        {90, 0.75f},
+    };
+
+    std::map<int, float> got;
+    for (auto &g : f.part0().getGroups())
+        for (auto &z : g->getZones())
+            got[z->mapping.keyboardRange.keyStart] = z->mapping.pitchOffset;
+
+    REQUIRE(got.size() == expected.size());
+    for (auto &[key, offset] : expected)
+    {
+        INFO("keyStart=" << key);
+        REQUIRE(got.count(key) == 1);
+        CHECK(got[key] == Approx(offset).margin(1e-4));
+    }
 }
 
 // Skipped when the Logic Sampler Instruments aren't installed (e.g. on CI or a
