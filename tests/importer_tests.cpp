@@ -506,6 +506,35 @@ TEST_CASE("Import EXS skips deleted objects", "[importer]")
     CHECK(elements[1].sampleIndex == 1);
 }
 
+// the stored /Samples/Synthetic path never exists, so these load from beside the .exs
+TEST_CASE("Single EXS sample loads from beside the exs", "[importer]")
+{
+    auto p = fixturePath("exs/synthetic/deleted-objects.exs");
+    INFO("fixture=" << p.string());
+    REQUIRE(fs::exists(p));
+    REQUIRE(!fs::exists("/Samples/Synthetic/A.wav"));
+
+    scxt::engine::Engine eng;
+    // loadSampleByPath asserts it is on the serial thread; we are the only thread
+    auto bypass = eng.getMessageController()->threadingChecker.bypassChecksInScope();
+    auto &sm = *eng.getSampleManager();
+
+    auto sid = scxt::exs_support::loadSampleFromEXS(p, 0, &sm);
+    REQUIRE(sid.has_value());
+    auto smp = sm.getSample(*sid);
+    REQUIRE(smp);
+    CHECK(fs::equivalent(smp->getPath(), p.parent_path() / "A.wav"));
+
+    // restoring a patch goes through the file address
+    auto addr =
+        scxt::sample::Sample::SampleFileAddress{scxt::sample::Sample::EXS_FILE, p, "", -1, -1, 1};
+    auto rid = sm.loadSampleByFileAddress(addr, scxt::SampleID{});
+    REQUIRE(rid.has_value());
+    auto rsmp = sm.getSample(*rid);
+    REQUIRE(rsmp);
+    CHECK(fs::equivalent(rsmp->getPath(), p.parent_path() / "B.wav"));
+}
+
 // older big endian files carry 72 byte group blocks, which used to drop every zone
 TEST_CASE("Import EXS short big endian group block", "[importer]")
 {
