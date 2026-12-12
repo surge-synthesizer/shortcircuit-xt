@@ -25,6 +25,7 @@
  * https://github.com/surge-synthesizer/shortcircuit-xt
  */
 
+#include <array>
 #include <fstream>
 #include <string>
 #include <vector>
@@ -824,6 +825,12 @@ std::vector<EXSCompoundElement> getEXSCompoundElements(const fs::path &p)
     return res;
 }
 
+// the stored absolute path, then beside the .exs for instruments moved between machines
+static std::array<fs::path, 2> sampleCandidates(const fs::path &exsPath, const EXSSample &s)
+{
+    return {fs::path{s.filePath} / s.fileName, exsPath.parent_path() / s.fileName};
+}
+
 std::optional<scxt::SampleID> loadSampleFromEXS(const fs::path &p, int sampleIndex,
                                                 sample::SampleManager *sm)
 {
@@ -834,9 +841,15 @@ std::optional<scxt::SampleID> loadSampleFromEXS(const fs::path &p, int sampleInd
     auto &s = info.samples[sampleIndex];
     if (s.within.isDeleted() || s.overran)
         return std::nullopt;
-    auto sp = fs::path{s.filePath} / s.fileName;
-    // a miss keeps the original path so the load still reports it
-    return sm->loadSampleByPath(infrastructure::caseInsensitiveResolve(sp).value_or(sp));
+
+    auto candidates = sampleCandidates(p, s);
+    for (const auto &c : candidates)
+    {
+        if (auto onDisk = infrastructure::caseInsensitiveResolve(c))
+            return sm->loadSampleByPath(*onDisk);
+    }
+    // a miss keeps the stored path so the load still reports it
+    return sm->loadSampleByPath(candidates[0]);
 }
 
 // Holds dedup state for EXS mod-slot warnings across all zones of one import.
@@ -1066,10 +1079,6 @@ bool importEXS(const fs::path &p, engine::Engine &e)
     std::vector<int> groupIndexByOrder;
     std::vector<SampleID> sampleIDByOrder;
 
-    // EXS files store an absolute path captured when the patch was saved. When
-    // the patch is moved between machines that path won't resolve, so we also
-    // try the sample filename relative to the .exs's own directory.
-    auto exsDir = p.parent_path();
     // Push a SampleID for every EXS sample so downstream zone lookups by
     // index stay in range. Failed loads become an invalid SampleID (and a
     // raised error); zones that reference them will skip with a clear error.
@@ -1089,8 +1098,7 @@ bool importEXS(const fs::path &p, engine::Engine &e)
             continue;
         }
 
-        auto absolutePath = fs::path{s.filePath} / s.fileName;
-        auto siblingPath = exsDir / s.fileName;
+        auto [absolutePath, siblingPath] = sampleCandidates(p, s);
         if (auto lsid = ctx.loadSampleFromDisk({absolutePath, siblingPath}))
         {
             sampleIDByOrder.push_back(*lsid);
