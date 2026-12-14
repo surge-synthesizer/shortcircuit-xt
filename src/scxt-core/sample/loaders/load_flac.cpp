@@ -33,6 +33,7 @@
 #include "FLAC++/decoder.h"
 #include "FLAC++/metadata.h"
 #include "riff_wave.h" // this lets us unpack smpl chunks
+#include "smpl_manufacturer.h"
 
 namespace scxt::sample
 {
@@ -294,6 +295,17 @@ bool Sample::parseFlac(const fs::path &p)
                             off += sizeof(loaders::SamplerChunk);
 
                             auto tuning = loaders::smplTuning(smpl_chunk);
+
+                            // manufacturer data sits at the chunk end, as in the WAV loader
+                            size_t chunkSize = (size_t)d[4] | ((size_t)d[5] << 8) |
+                                               ((size_t)d[6] << 16) | ((size_t)d[7] << 24);
+                            auto cb = (size_t)(uint32_t)smpl_chunk.cbSamplerData;
+                            if (cb > 0 && chunkSize >= sizeof(loaders::SamplerChunk) + cb &&
+                                8 + chunkSize <= appLen)
+                                tuning = loaders::smplManufacturerTuning(
+                                    smpl_chunk, (const uint8_t *)d + 8 + chunkSize - cb, cb,
+                                    tuning);
+
                             meta.key_root = tuning.rootKey;
                             meta.detune = tuning.cents;
                             meta.rootkey_present = true;

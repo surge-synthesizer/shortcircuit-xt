@@ -31,6 +31,7 @@
 #include "sfz_test_support.h"
 #include "sample/sample.h"
 #include "sample/loaders/riff_wave.h"
+#include "sample/loaders/smpl_manufacturer.h"
 #include "messaging/client/client_messages.h"
 
 #if SCXT_USE_FLAC
@@ -222,6 +223,136 @@ TEST_CASE("SFZ tune stacks on the sample fine tune", "[sample][finetune][sfz]")
     }
 }
 
+namespace
+{
+namespace sl = scxt::sample::loaders;
+
+sl::SmplTuning manufacturerTuning(uint32_t maker, uint32_t unity, const std::vector<uint8_t> &data,
+                                  sl::SmplTuning standard)
+{
+    sl::SamplerChunk chunk{};
+    chunk.dwManufacturer = (int32_t)maker;
+    chunk.dwMIDIUnityNote = (int32_t)unity;
+    chunk.cbSamplerData = (int32_t)data.size();
+    return sl::smplManufacturerTuning(chunk, data.data(), data.size(), standard);
+}
+
+struct AkaiCase
+{
+    const char *name;
+    uint32_t maker;
+    uint32_t unity;
+    std::vector<uint8_t> data;
+    sl::SmplTuning standard;
+    int root;
+    float cents;
+};
+
+const AkaiCase akaiCases[] = {
+    {"tune down an octave",
+     akaiManufacturer,
+     47,
+     akaiSamplerData(59, -12, 0),
+     {47, 0.f},
+     59,
+     -1200.f},
+    {"semi and fine", akaiManufacturer, 88, akaiSamplerData(90, -2, 31), {88, 0.f}, 90, -169.f},
+    {"no tune", akaiManufacturer, 36, akaiSamplerData(36, 0, 0), {36, 0.f}, 36, 0.f},
+    {"standard fraction carried",
+     akaiManufacturer,
+     47,
+     akaiSamplerData(59, -12, 0),
+     {47, -25.f},
+     59,
+     -1225.f},
+    {"unity disagrees with the block",
+     akaiManufacturer,
+     50,
+     akaiSamplerData(59, -12, 0),
+     {50, 0.f},
+     50,
+     0.f},
+    {"unknown maker", 0, 47, akaiSamplerData(59, -12, 0), {47, 0.f}, 47, 0.f},
+    {"three byte id ending in akai",
+     0x03000047,
+     47,
+     akaiSamplerData(59, -12, 0),
+     {47, 0.f},
+     47,
+     0.f},
+    {"block too short", akaiManufacturer, 47, {0x02, 0x00, 59, 0xF4}, {47, 0.f}, 47, 0.f},
+    {"root out of range", akaiManufacturer, 127, akaiSamplerData(200, 0, 0), {127, 0.f}, 127, 0.f},
+};
+} // namespace
+
+TEST_CASE("Akai smpl data adjusts the standard tuning", "[sample][finetune][akai]")
+{
+    for (const auto &c : akaiCases)
+    {
+        DYNAMIC_SECTION(c.name)
+        {
+            auto t = manufacturerTuning(c.maker, c.unity, c.data, c.standard);
+            CHECK(t.rootKey == c.root);
+            CHECK(t.cents == Approx(c.cents).margin(1e-4));
+        }
+    }
+}
+
+TEST_CASE("WAV smpl reads the Akai root and tune", "[sample][finetune][akai]")
+{
+    struct WavCase
+    {
+        const char *name;
+        SmplSpec spec;
+        int root;
+        float cents;
+        bool loop;
+    };
+    const WavCase cases[] = {
+        {"looped",
+         {47, {{100, 900}}, 0, akaiManufacturer, 94, akaiSamplerData(59, -12, 0)},
+         59,
+         -1200.f,
+         true},
+        {"loop record with a count of none",
+         {47, {}, 0, akaiManufacturer, 94, akaiSamplerData(59, -12, 0), true},
+         59,
+         -1200.f,
+         false},
+        {"another maker's data ignored",
+         {47, {}, 0, 0x01000041, 0, akaiSamplerData(59, -12, 0)},
+         47,
+         0.f,
+         false},
+        {"unity disagrees with the block",
+         {50, {}, 0, akaiManufacturer, 94, akaiSamplerData(59, -12, 0)},
+         50,
+         0.f,
+         false},
+    };
+
+    for (const auto &c : cases)
+    {
+        DYNAMIC_SECTION(c.name)
+        {
+            auto p = tuneDir("akai") / "s.wav";
+            writeWav(p, 1000, c.spec);
+
+            Fixture f;
+            f.load(p);
+            auto &z = f.onlyZone();
+
+            const auto &m = sampleOf(z).meta;
+            CHECK((int)m.key_root == c.root);
+            CHECK(m.detune == Approx(c.cents).margin(1e-4));
+            CHECK(m.loop_present == c.loop);
+
+            CHECK(z.mapping.rootKey == c.root);
+            CHECK(z.mapping.pitchOffset == Approx(c.cents / 100.f).margin(1e-5));
+        }
+    }
+}
+
 #if SCXT_USE_FLAC
 namespace
 {
@@ -234,17 +365,24 @@ FLAC__StreamEncoderWriteStatus flacTuneWrite(const FLAC__StreamEncoder *, const 
 }
 
 // a mono flac with a riff application block holding one smpl chunk
-std::vector<uint8_t> flacWithSmpl(uint32_t unity, uint32_t fraction)
+std::vector<uint8_t> flacWithSmpl(uint32_t unity, uint32_t fraction, uint32_t maker = 0,
+                                  const std::vector<uint8_t> &samplerData = {})
 {
     scxt::sample::loaders::SamplerChunk chunk{};
+    chunk.dwManufacturer = (int32_t)maker;
     chunk.dwMIDIUnityNote = (int32_t)unity;
     chunk.dwMIDIPitchFraction = (int32_t)fraction;
+    chunk.cbSamplerData = (int32_t)samplerData.size();
 
+    // akai's shape: an uncounted loop record sits between the header and the data
+    auto loopRecord = samplerData.empty() ? 0u : 24u;
     std::vector<uint8_t> app;
     putTag(app, "smpl");
-    putU32(app, sizeof(chunk));
+    putU32(app, (uint32_t)(sizeof(chunk) + loopRecord + samplerData.size()));
     auto *cb = reinterpret_cast<const uint8_t *>(&chunk);
     app.insert(app.end(), cb, cb + sizeof(chunk));
+    app.insert(app.end(), loopRecord, 0);
+    app.insert(app.end(), samplerData.begin(), samplerData.end());
 
     auto *block = FLAC__metadata_object_new(FLAC__METADATA_TYPE_APPLICATION);
     REQUIRE(block);
@@ -285,5 +423,14 @@ TEST_CASE("FLAC smpl fine tune folds like WAV", "[sample][finetune][flac]")
             CHECK(s.meta.detune == Approx(c.cents).margin(1e-4));
         }
     }
+}
+
+TEST_CASE("FLAC smpl reads the Akai root and tune", "[sample][finetune][flac][akai]")
+{
+    auto f = flacWithSmpl(47, 0, akaiManufacturer, akaiSamplerData(59, -12, 0));
+    scxt::sample::Sample s;
+    REQUIRE(s.parseFlac(f.data(), f.size()));
+    CHECK((int)s.meta.key_root == 59);
+    CHECK(s.meta.detune == Approx(-1200.f).margin(1e-4));
 }
 #endif

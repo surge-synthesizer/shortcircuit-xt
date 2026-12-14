@@ -31,6 +31,7 @@
 // #include <mmreg.h>
 #include "riff_memfile.h"
 #include "riff_wave.h"
+#include "smpl_manufacturer.h"
 // #include "sampler_state.h"
 #include <algorithm>
 #include <cassert>
@@ -234,8 +235,22 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         loaders::SamplerChunk smpl_chunk;
         loaders::SampleLoop smpl_loop;
 
+        auto chunkStart = mf.TellI();
         mf.Read(&smpl_chunk, sizeof(loaders::SamplerChunk));
         auto tuning = loaders::smplTuning(smpl_chunk);
+
+        // akai writes a loop record even at a count of none, so find the data from the end
+        auto cb = (size_t)(uint32_t)smpl_chunk.cbSamplerData;
+        if (cb > 0 && datasize >= sizeof(loaders::SamplerChunk) + cb)
+        {
+            auto afterHeader = mf.TellI();
+            mf.SeekI(chunkStart + datasize - cb);
+            auto *tail = (const uint8_t *)mf.ReadPtr(cb);
+            if (tail)
+                tuning = loaders::smplManufacturerTuning(smpl_chunk, tail, cb, tuning);
+            mf.SeekI(afterHeader);
+        }
+
         meta.key_root = tuning.rootKey;
         meta.detune = tuning.cents;
         meta.rootkey_present = true;

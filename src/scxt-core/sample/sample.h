@@ -235,6 +235,7 @@ struct alignas(16) Sample : MoveableOnly<Sample>
          * fraction. The fraction is unsigned, so a flat sample is written as the key below
          * plus more than 50 cents; smplTuning folds that back up a key with a positive tune.
          * E3 +90 is a sample 10 cents flat of F3, so it loads as F3 tuned up 10.
+         * Manufacturer data at the end of smpl can then adjust both; see smpl_manufacturer.h.
          *
          * WAV inst chunk: fine tune is the adjustment in cents, -50..50, used as is.
          *
