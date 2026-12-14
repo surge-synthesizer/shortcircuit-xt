@@ -1,8 +1,6 @@
-The following individuals have contributed code or content to this repo.
-
-By adding your name to this list, you are also agreeing to the CLA in doc/ShortcircuitXT-Individual-CLA.pdf.
-For now, agreeing to the CLA is a pre-requisite of merging your changes here, since, as discussed
-in the README, we are considering a mix of GPL3 and MIT licensing for Shortcircuit XT.
+ShortCircuit for a while required a CLA allowing dual GPL/MIT licensing for the
+code here. We since changed that to just have all code in this repo be MIT,
+and the combined final product be AGPL3
 
 Shortcircuit's original author:
 Claes Johanson <@kurasu / original author>
