@@ -70,7 +70,20 @@ struct SmplSpec
     uint32_t rootKey{60};
     std::optional<std::pair<uint32_t, uint32_t>> loop;
     uint32_t pitchFraction{0};
+    uint32_t manufacturer{0};
+    uint32_t product{0};
+    std::vector<uint8_t> samplerData{};
+    // akai writes a loop record even when it counts none
+    bool alwaysWriteLoopRecord{false};
 };
+
+// the 18 bytes an akai s5000/s6000 puts at the end of smpl
+inline std::vector<uint8_t> akaiSamplerData(uint8_t root, int8_t semi, int8_t fine)
+{
+    return {0x02, 0x00, root, (uint8_t)semi, (uint8_t)fine, 0x00, 0x02, 0x00, 0x00,
+            0x01, 0x00, 0x00, 0x00,          0x00,          0x00, 0x00, 0x00, 0x00};
+}
+inline constexpr uint32_t akaiManufacturer{0x01000047};
 
 // what an inst chunk carries
 struct InstSpec
@@ -100,26 +113,32 @@ inline void writeWav(const fs::path &p, uint32_t nframes, std::optional<SmplSpec
     if (smpl)
     {
         auto nLoops = smpl->loop ? 1u : 0u;
+        auto nRecords = (smpl->loop || smpl->alwaysWriteLoopRecord) ? 1u : 0u;
+        auto size = 36 + 24 * nRecords + (uint32_t)smpl->samplerData.size();
         putTag(body, "smpl");
-        putU32(body, 36 + 24 * nLoops);
-        putU32(body, 0); // manufacturer
-        putU32(body, 0); // product
+        putU32(body, size);
+        putU32(body, smpl->manufacturer);
+        putU32(body, smpl->product);
         putU32(body, 1000000000 / 48000);
         putU32(body, smpl->rootKey);
         putU32(body, smpl->pitchFraction);
         putU32(body, 0); // smpte format
         putU32(body, 0); // smpte offset
         putU32(body, nLoops);
-        putU32(body, 0); // sampler data
-        if (smpl->loop)
+        putU32(body, (uint32_t)smpl->samplerData.size());
+        if (nRecords)
         {
+            auto lp = smpl->loop.value_or(std::pair<uint32_t, uint32_t>{0xFFFFFFFF, 0});
             putU32(body, 0); // cue id
             putU32(body, 0); // forward
-            putU32(body, smpl->loop->first);
-            putU32(body, smpl->loop->second);
+            putU32(body, lp.first);
+            putU32(body, lp.second);
             putU32(body, 0); // fraction
             putU32(body, 0); // play count
         }
+        body.insert(body.end(), smpl->samplerData.begin(), smpl->samplerData.end());
+        if (size & 1)
+            body.push_back(0);
     }
 
     if (inst)

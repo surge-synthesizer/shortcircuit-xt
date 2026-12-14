@@ -43,6 +43,7 @@ add_executable(scxt-test
 		undo_tests.cpp
 		startup_patch_tests.cpp
 		importer_tests.cpp
+		akai_import_tests.cpp
 		multisample_import_tests.cpp
 		sfz_rand_import_tests.cpp
 		sfz_opcode_import_tests.cpp

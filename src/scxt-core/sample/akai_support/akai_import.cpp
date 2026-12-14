@@ -53,15 +53,9 @@ namespace scxt::akai_support
 // real AKP-imported instruments side-by-side with a hardware S5/S6.
 namespace
 {
-// AKP envelope time bytes (0..100) follow an exponential curve. Calibration
-// from internet google search: 0→0ms, 30→12ms, 50→58ms, 70→295ms, 100→3300ms.
-// Log-linear fit: log10(seconds) = -2.966 + 0.0349 * v, with v=0 hard-zeroed.
-inline float akpTimeToSeconds(uint16_t v)
-{
-    if (v == 0)
-        return 0.f;
-    return 0.00108f * std::exp(0.0803f * (float)v);
-}
+// fit to the s1000/s3000 rate table, which ConvertWithMoss assumes the s5000 shares;
+// within 5% up to 79 (6s), coarser above where the table steps in threes
+inline float akpTimeToSeconds(uint16_t v) { return 0.00296f * std::exp(0.09668f * (float)v); }
 // AKP cutoff byte (0..100) → CytomicSVF cutoff (semitones offset from MIDI 69).
 constexpr float akpCutoffToSemis(uint16_t v) { return (v / 100.f) * 127.f - 69.f; }
 
@@ -574,11 +568,8 @@ bool importAKP(const fs::path &path, engine::Engine &e)
             if (!lsid)
                 continue;
 
-            // AKP keygroups don't store a root key — the KLOC chunk only has
-            // lo/hi (key range) and semi/fine (tune offsets). Default the root
-            // to the midpoint of the key range; if the sample carries a root
-            // (e.g. WAV smpl chunk), attachToSample below will overwrite via
-            // Zone::ROOTKEY_ONLY.
+            // root comes from the sample (attachToSample below), midpoint if it has none;
+            // akai wavs keep root and sample tune in their smpl manufacturer data
             // tune stacks: zone on top of keygroup on top of program
             auto semis = z.semiTune + kg.kloc.semi + akp.tune.semi;
             auto cents = z.fineTune + kg.kloc.fine + akp.tune.fine;
@@ -593,6 +584,7 @@ bool importAKP(const fs::path &path, engine::Engine &e)
                     .keyEnd = kg.kloc.hi,
                     .velStart = z.lov,
                     .velEnd = z.hiv,
+                    .tracking = z.kbTrack ? 1.f : 0.f,
                     .pitchOffsetSemitones = semis + import_support::centsToSemitones((float)cents),
                 });
 
@@ -897,7 +889,6 @@ void dumpAkaiToLog(const fs::path &path)
  *  - z.playback: playback mode (one-shot, looped, etc.). Maps to Zone loop /
  *    playmode but the AKP enum values aren't decoded here yet.
  *  - z.output: output bus assignment. Could map to Zone routeTo.
- *  - z.kbTrack: per-zone keyboard tracking. Maps to mapping.tracking.
  *  - z.velToStart: velocity -> sample-start-offset. Needs a mod route from
  *    Velocity to SampleStartPos (target kind not in import_modulation yet).
  *  - z.level scaling: currently z.level / 2.f as mapping.amplitude in dB.
