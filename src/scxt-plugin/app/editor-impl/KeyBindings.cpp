@@ -58,6 +58,7 @@ void KeyBindings::setupKeyBindings()
 #endif
     manager->addBinding(SHOW_KEYBINDINGS_EDITOR, {(uint32_t)mod::ALT, (int)'B'});
     manager->addBinding(SHOW_TUNING_EDITOR, {(uint32_t)mod::ALT, (int)'T'});
+    manager->addBinding(SHOW_ACCESSIBILITY_MENU, {(uint32_t)mod::ALT, (int)'A'});
 
     manager->addBinding(SAVE_PART, {(uint32_t)mod::COMMAND, (int)'S'});
     manager->addBinding(SAVE_MULTI, {(uint32_t)(mod::COMMAND | mod::ALT), (int)'S'});
@@ -110,6 +111,8 @@ KeyCommandInfo KeyBindings::commandInfo(KeyCommands c)
         return {"showLog", "Show Log", general, sc::GLOBAL};
     case SHOW_ABOUT:
         return {"showAbout", "About Shortcircuit XT", general, sc::GLOBAL};
+    case SHOW_ACCESSIBILITY_MENU:
+        return {"showAccessibilityMenu", "Accessibility Menu", general, sc::GLOBAL};
 
     case SAVE_PART:
         return {"savePart", "Save Part", files, sc::GLOBAL};

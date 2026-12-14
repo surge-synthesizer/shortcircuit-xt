@@ -102,6 +102,19 @@ void SCXTEditor::addKeyCommandItem(juce::PopupMenu &into, const std::string &lab
 
 void SCXTEditor::showMainMenu(bool alignWithHeaderButton)
 {
+    auto m = buildMainMenu();
+    if (alignWithHeaderButton && headerRegion && headerRegion->scMenu)
+    {
+        m.showMenuAsync(defaultPopupMenuOptions(headerRegion->scMenu.get()));
+    }
+    else
+    {
+        m.showMenuAsync(defaultPopupMenuOptions());
+    }
+}
+
+juce::PopupMenu SCXTEditor::buildMainMenu()
+{
     juce::PopupMenu m;
 
     m.addSectionHeader("ShortCircuit XT");
@@ -124,6 +137,7 @@ void SCXTEditor::showMainMenu(bool alignWithHeaderButton)
     m.addSubMenu("UI Behavior", skin);
 
     addKeyCommandItem(m, "Keyboard Shortcuts...", SHOW_KEYBINDINGS_EDITOR);
+    addKeyCommandItem(m, "Accessibility Menu...", SHOW_ACCESSIBILITY_MENU);
 
     // only the clap-wrapper standalone answers this extension
     if (clapHost)
@@ -283,15 +297,7 @@ void SCXTEditor::showMainMenu(bool alignWithHeaderButton)
     }
 
     m.addSubMenu("Developer", dp);
-
-    if (alignWithHeaderButton && headerRegion && headerRegion->scMenu)
-    {
-        m.showMenuAsync(defaultPopupMenuOptions(headerRegion->scMenu.get()));
-    }
-    else
-    {
-        m.showMenuAsync(defaultPopupMenuOptions());
-    }
+    return m;
 }
 
 void SCXTEditor::addTuningMenu(juce::PopupMenu &p, bool addTitle)
@@ -533,7 +539,7 @@ void SCXTEditor::addZoomMenu(juce::PopupMenu &p, bool addTitle)
         }
     };
     p.addSeparator();
-    p.addCustomItem(-1, std::make_unique<ZoomTypein>(this));
+    p.addCustomItem(-1, std::make_unique<ZoomTypein>(this), nullptr, "Zoom percentage");
 
     auto r = juce::PopupMenu();
     auto invertScroll = defaultsProvider.getUserDefaultValue(infrastructure::invertScroll, 0) == 1;
@@ -746,7 +752,8 @@ void SCXTEditor::popupMenuForContinuous(sst::jucegui::components::ContinuousPara
     p.addSectionHeader(data->getLabel());
     p.addSeparator();
     p.addCustomItem(
-        -1, std::make_unique<shared::MenuValueTypein>(this, juce::Component::SafePointer(e)));
+        -1, std::make_unique<shared::MenuValueTypein>(this, juce::Component::SafePointer(e)),
+        nullptr, data->getLabel() + " value");
     p.addSeparator();
     p.addItem("Set to Default", [w = juce::Component::SafePointer(e)]() {
         if (!w)
