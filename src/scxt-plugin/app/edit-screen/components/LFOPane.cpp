@@ -209,7 +209,8 @@ struct StepLFOPane : juce::Component, app::HasEditor
             juce::PopupMenu p;
             p.addSectionHeader("LFO Step " + std::to_string(idx + 1));
             p.addSeparator();
-            p.addCustomItem(-1, std::make_unique<StepMenuTypein>(parent->editor, idx, parent));
+            p.addCustomItem(-1, std::make_unique<StepMenuTypein>(parent->editor, idx, parent),
+                            nullptr, "LFO Step " + std::to_string(idx + 1) + " value");
             p.showMenuAsync(parent->editor->defaultPopupMenuOptions());
         }
         void mouseDown(const juce::MouseEvent &event) override

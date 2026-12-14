@@ -6,6 +6,7 @@ add_library(${PROJECT_NAME} STATIC
         app/editor-impl/HasEditor.cpp
         app/editor-impl/SCXTEditor.cpp
         app/editor-impl/SCXTEditorMenus.cpp
+        app/editor-impl/SCXTEditorAccessibility.cpp
         app/editor-impl/SCXTEditorResponseHandlers.cpp
         app/editor-impl/SCXTEditorDataCache.cpp
         app/editor-impl/KeyBindings.cpp

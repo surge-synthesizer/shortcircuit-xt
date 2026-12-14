@@ -904,6 +904,9 @@ bool SCXTEditor::handleGlobalKeyCommand(KeyCommands command)
     case SHOW_ABOUT:
         showAboutOverlay();
         return true;
+    case SHOW_ACCESSIBILITY_MENU:
+        showAccessibilityMenu();
+        return true;
     case SAVE_PART:
         if (headerRegion)
             headerRegion->doSaveSelectedPartInPlace();

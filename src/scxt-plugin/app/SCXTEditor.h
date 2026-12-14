@@ -383,11 +383,24 @@ struct SCXTEditor : sst::jucegui::components::WindowPanel,
     }
 
     void showMainMenu(bool alignWithHeaderButton = true);
+    juce::PopupMenu buildMainMenu();
     void addKeyCommandItem(juce::PopupMenu &into, const std::string &label, KeyCommands command);
     void addTuningMenu(juce::PopupMenu &into, bool addTitle = true);
     void addZoomMenu(juce::PopupMenu &into, bool addTitle = true);
     void addOmniFlavorMenu(juce::PopupMenu &p);
     void addUIThemesMenu(juce::PopupMenu &p, bool addTitle = true);
+
+    // a walkable menu of loads, places and settings, for screen readers and keyboards
+    void showAccessibilityMenu();
+    void addAccessibilityLoadMenu(juce::PopupMenu &p);
+    void addAccessibilityNavigateMenu(juce::PopupMenu &p);
+    void addAccessibilitySettingsMenu(juce::PopupMenu &p);
+    std::string accessibilityLocationDescription() const;
+    void promptForLoadInstrumentIntoSelectedPart();
+    void promptForLoadSamples();
+    // focus lands after the menu has closed and handed focus back
+    void focusAndAnnounce(juce::Component *target, const std::string &announcement);
+    void announce(const std::string &announcement);
 
     void promptForSaveTheme();
     void promptForLoadTheme();

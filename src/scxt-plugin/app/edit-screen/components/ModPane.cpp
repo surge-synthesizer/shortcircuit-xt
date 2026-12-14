@@ -973,7 +973,8 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
         p.addSectionHeader(target->getLabel());
 
         p.addSeparator();
-        p.addCustomItem(-1, std::make_unique<ModDepthTypein>(editor, this));
+        p.addCustomItem(-1, std::make_unique<ModDepthTypein>(editor, this), nullptr,
+                        target->getLabel() + " depth");
 
         auto &route = parent->routingTable.routes[index];
         if (route.target.has_value() && allowsMultiplicative)

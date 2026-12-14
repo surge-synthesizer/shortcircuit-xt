@@ -41,6 +41,7 @@ enum KeyCommands : uint32_t
     SHOW_TUNING_EDITOR,
     SHOW_LOG,
     SHOW_ABOUT,
+    SHOW_ACCESSIBILITY_MENU,
 
     SAVE_PART,
     SAVE_MULTI,

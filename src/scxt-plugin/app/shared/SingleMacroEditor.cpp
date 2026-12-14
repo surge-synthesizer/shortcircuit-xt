@@ -483,17 +483,19 @@ void SingleMacroEditor::showCustomStepsTypein(engine::Macro::Mode mode)
 
     auto initial =
         (macro.isStepped() && macro.mode == mode) ? std::to_string(macro.steps) : std::string();
-    p.addCustomItem(
-        -1,
-        std::make_unique<CustomStepsTypein>(
-            editor, initial, [w = juce::Component::SafePointer(this), mode](const std::string &s) {
-                if (!w)
-                    return;
-                auto n = std::strtol(s.c_str(), nullptr, 10);
-                if (n < engine::Macro::minSteps)
-                    return;
-                w->setMacroMode(mode, (int16_t)std::min(n, (long)engine::Macro::maxSteps));
-            }));
+    p.addCustomItem(-1,
+                    std::make_unique<CustomStepsTypein>(
+                        editor, initial,
+                        [w = juce::Component::SafePointer(this), mode](const std::string &s) {
+                            if (!w)
+                                return;
+                            auto n = std::strtol(s.c_str(), nullptr, 10);
+                            if (n < engine::Macro::minSteps)
+                                return;
+                            w->setMacroMode(mode,
+                                            (int16_t)std::min(n, (long)engine::Macro::maxSteps));
+                        }),
+                    nullptr, "Number of steps");
     p.showMenuAsync(editor->defaultPopupMenuOptions(menuButton.get()));
 }
 
