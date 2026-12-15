@@ -57,6 +57,9 @@ struct HasEditor
 
     template <typename T> void updateValueTooltip(const T &attachment);
     template <typename W, typename A> void setupFloatWidget(W *widget, const A &attachment);
+    // for edits made outside a widget, so they still make one undo entry
+    template <typename A> void beginEditNotifyEngine(const A &attachment);
+    template <typename A> void endEditNotifyEngine(const A &attachment);
 
     template <typename W, typename A> void setupIntWidget(W *widget, const A &attachment);
 

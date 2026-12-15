@@ -509,6 +509,15 @@ template <typename T> inline void HasEditor::updateValueTooltip(const T &at)
     editor->setTooltipContents(at.getLabel(), vas);
 }
 
+template <typename A> inline void HasEditor::beginEditNotifyEngine(const A &a)
+{
+    editor->beginEditNotifyEngine(a);
+}
+template <typename A> inline void HasEditor::endEditNotifyEngine(const A &a)
+{
+    editor->endEditNotifyEngine(a);
+}
+
 template <typename W, typename A> inline void HasEditor::setupFloatWidget(W *w, const A &a)
 {
     // a type-in field already shows its value, so it gets no value popup

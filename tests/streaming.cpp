@@ -31,6 +31,7 @@
 #include "json/engine_traits.h"
 #include "json/dsp_traits.h"
 #include "json/modulation_traits.h"
+#include "json/datamodel_traits.h"
 
 template <typename T> std::string testStream(const T &in)
 {
@@ -569,5 +570,28 @@ TEST_CASE("Old sessions glide from the sounding voice", "[glide]")
             testUnstream(testStream(in), out);
             REQUIRE(out.glideFrom == gf);
         }
+    }
+}
+
+TEST_CASE("Param metadata carries its wheel notch step to the UI", "[wheel]")
+{
+    namespace pmd = sst::basic_blocks::params;
+    SECTION("A semitone param keeps its notch")
+    {
+        auto in = pmd::ParamMetaData().asFloat().withRange(-24, 24).withSemitoneFormatting();
+        REQUIRE(in.wheelNotchStep == 1.f);
+        pmd::ParamMetaData out;
+        testUnstream(testStream(in), out);
+        REQUIRE(out.wheelNotchStep == 1.f);
+    }
+    SECTION("Metadata without the key reads zero")
+    {
+        auto in = pmd::ParamMetaData().asFloat().withRange(0, 1).withWheelNotchStep(0.25f);
+        auto v = scxt::json::scxt_value(in);
+        v.get_object().erase("wns");
+        pmd::ParamMetaData out;
+        out.wheelNotchStep = 3.f;
+        testUnstream(tao::json::to_string(v), out);
+        REQUIRE(out.wheelNotchStep == 0.f);
     }
 }
