@@ -68,11 +68,14 @@ struct ThemeApplier
 
     // Some utilities to move single items
     void setLabelToHighlight(sst::jucegui::style::StyleConsumer *);
+    void applyWelcomeMarkdownTheme(sst::jucegui::style::StyleConsumer *);
 
     juce::Font interBoldFor(int ht) const;
     juce::Font interMediumFor(int ht) const;
     juce::Font interRegularFor(int ht) const;
     juce::Font interLightFor(int ht) const;
+    juce::Font interLightItalicFor(int ht) const;
+    juce::Font interMediumItalicFor(int ht) const;
     juce::Font anonmyousProRegularFor(int ht) const;
 
     // multiplies the popup menu font, and with it the menu's row height

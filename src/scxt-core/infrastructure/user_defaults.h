@@ -42,7 +42,7 @@ enum DefaultKeys
     showKnobs,
     colormapId,
     colormapPathIfFile,
-    welcomeScreenSeen,
+    welcomeHash,
     playModeExpanded,
     partSidebarPartExpanded,
     browserAutoPreviewEnabled,
@@ -82,8 +82,8 @@ inline std::string defaultKeyToString(DefaultKeys k)
         return "invertScroll";
     case showKnobs:
         return "showKnobs";
-    case welcomeScreenSeen:
-        return "welcomeScreenSeen";
+    case welcomeHash:
+        return "welcomeHash";
     case playModeExpanded:
         return "playModeExpanded";
     case partSidebarPartExpanded:

@@ -25,6 +25,10 @@
  * https://github.com/surge-synthesizer/shortcircuit-xt
  */
 
+#include <fstream>
+#include <optional>
+#include <sstream>
+
 #include "SCXTResources.h"
 #include "utils.h"
 #include "configuration.h"
@@ -72,8 +76,38 @@ std::unique_ptr<juce::Drawable> loadImageDrawable(const std::string &path)
     return nullptr;
 }
 
+std::optional<fs::path> localResourceDir()
+{
+    if (auto se = getenv("SCXT_RESOURCES_SOURCE_DIR"))
+    {
+        auto p = fs::path{se};
+        if (fs::is_directory(p))
+            return p;
+    }
+#ifdef SCXT_DEV_RESOURCES_DIR
+    auto p = fs::path{SCXT_DEV_RESOURCES_DIR};
+    if (fs::is_directory(p))
+        return p;
+#endif
+    return std::nullopt;
+}
+
 std::string loadTextFile(const std::string &path)
 {
+    // read the checkout copy so dev edits show without a rebuild
+    if (auto ld = localResourceDir())
+    {
+        auto rp = *ld / path;
+        std::ifstream ifs(rp, std::ios::binary);
+        if (ifs.is_open())
+        {
+            std::stringstream buffer;
+            buffer << ifs.rdbuf();
+            return buffer.str();
+        }
+        SCLOG_IF(uiTheme, "Local text file '" << rp.u8string() << "' missing; using embedded");
+    }
+
     try
     {
         auto fs = cmrc::scxt_resources::get_filesystem();
