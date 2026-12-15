@@ -46,6 +46,7 @@
 #include "sst/jucegui/components/ScrollBar.h"
 #include "sst/jucegui/components/TabbedComponent.h"
 #include "sst/jucegui/components/CompactPlot.h"
+#include "sst/jucegui/markdown/MarkdownComponent.h"
 
 #include "connectors/SCXTResources.h"
 
@@ -210,6 +211,17 @@ void applyColors(const sheet_t::ptr_t &, const ColorMap &);
 
 void init() { sheet_t::addClass(LabelHighlight).withBaseClass(jcmp::Label::Styles::styleClass); }
 } // namespace util
+namespace welcome
+{
+static constexpr sheet_t::Class Markdown("welcome.markdown");
+void applyColorsAndFonts(const sheet_t::ptr_t &, const ColorMap &, const ThemeApplier &);
+
+void init()
+{
+    sheet_t::addClass(Markdown).withBaseClass(
+        sst::jucegui::markdown::MarkdownComponent::Styles::styleClass);
+}
+} // namespace welcome
 } // namespace detail
 
 ThemeApplier::ThemeApplier()
@@ -223,6 +235,7 @@ ThemeApplier::ThemeApplier()
         detail::edit::variant::init();
         detail::header::init();
         detail::util::init();
+        detail::welcome::init();
         detail::mix::channelstrip::init();
         detail::mix::auxchannelstrip::init();
         detailInitialized = true;
@@ -250,6 +263,7 @@ void ThemeApplier::recolorStylesheet(const sst::jucegui::style::StyleSheet::ptr_
     detail::mix::channelstrip::applyColorsAndFonts(s, *colors, *this);
     detail::mix::auxchannelstrip::applyColorsAndFonts(s, *colors, *this);
     detail::util::applyColors(s, *colors);
+    detail::welcome::applyColorsAndFonts(s, *colors, *this);
 
     // ---- Slider / knob geometry — thinner gutters, smaller handles, lighter knob rings ----
     s->setSliderGutterWidth(6);
@@ -350,6 +364,11 @@ void ThemeApplier::setLabelToHighlight(sst::jucegui::style::StyleConsumer *s)
     s->setCustomClass(detail::util::LabelHighlight);
 }
 
+void ThemeApplier::applyWelcomeMarkdownTheme(sst::jucegui::style::StyleConsumer *s)
+{
+    s->setCustomClass(detail::welcome::Markdown);
+}
+
 void ThemeApplier::applyHeaderSCButtonTheme(sst::jucegui::style::StyleConsumer *s)
 {
     s->setCustomClass(detail::header::GlyphButtonAccent);
@@ -401,6 +420,20 @@ juce::Font ThemeApplier::interLightFor(int ht) const
     static auto interMed =
         connectors::resources::loadTypeface("fonts/Inter/static/Inter-Light.ttf");
     return SST_JUCE_FONT_CTOR(interMed).withHeight(ht);
+}
+
+juce::Font ThemeApplier::interLightItalicFor(int ht) const
+{
+    static auto tf =
+        connectors::resources::loadTypeface("fonts/Inter/static/Inter-LightItalic.ttf");
+    return SST_JUCE_FONT_CTOR(tf).withHeight(ht);
+}
+
+juce::Font ThemeApplier::interMediumItalicFor(int ht) const
+{
+    static auto tf =
+        connectors::resources::loadTypeface("fonts/Inter/static/Inter-MediumItalic.ttf");
+    return SST_JUCE_FONT_CTOR(tf).withHeight(ht);
 }
 
 juce::Font ThemeApplier::anonmyousProRegularFor(int ht) const
@@ -830,5 +863,25 @@ void applyColors(const sheet_t::ptr_t &base, const ColorMap &cols)
                     cols.get(ColorMap::generic_content_highest));
 }
 } // namespace util
+namespace welcome
+{
+void applyColorsAndFonts(const sheet_t::ptr_t &base, const ColorMap &cols, const ThemeApplier &t)
+{
+    using md = sst::jucegui::markdown::MarkdownComponent::Styles;
+    base->setFont(Markdown, md::labelfont, t.interLightFor(18));
+    base->setFont(Markdown, md::boldfont, t.interMediumFor(18));
+    base->setFont(Markdown, md::italicfont, t.interLightItalicFor(18));
+    base->setFont(Markdown, md::bolditalicfont, t.interMediumItalicFor(18));
+    base->setFont(Markdown, md::headingfont, t.interBoldFor(18));
+    base->setFont(Markdown, md::codefont, t.anonmyousProRegularFor(16));
+    base->setColour(Markdown, md::background, cols.get(ColorMap::bg_1));
+    base->setColour(Markdown, md::labelcolor, cols.get(ColorMap::generic_content_high));
+    base->setColour(Markdown, md::heading, cols.get(ColorMap::generic_content_highest));
+    base->setColour(Markdown, md::link, cols.get(ColorMap::accent_1a));
+    base->setColour(Markdown, md::codetext, cols.get(ColorMap::generic_content_high));
+    base->setColour(Markdown, md::codebackground, cols.get(ColorMap::bg_2));
+    base->setColour(Markdown, md::quotebar, cols.get(ColorMap::generic_content_low));
+}
+} // namespace welcome
 } // namespace detail
 } // namespace scxt::ui::theme

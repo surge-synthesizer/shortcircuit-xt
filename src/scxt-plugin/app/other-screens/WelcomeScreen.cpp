@@ -27,23 +27,91 @@
 
 #include "WelcomeScreen.h"
 
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+
 #include "utils.h"
 #include "app/SCXTEditor.h"
+#include "connectors/SCXTResources.h"
 #include "infrastructure/user_defaults.h"
 
 namespace scxt::ui::app::other_screens
 {
+namespace jcmp = sst::jucegui::components;
+
 WelcomeScreen::WelcomeScreen(SCXTEditor *e) : HasEditor(e)
 {
     setAccessible(true);
-    setTitle("Welcome to ShortCircuit XT Beta. Please use care. Press escape to use sampler.");
+    setTitle("Welcome to ShortCircuit XT. Press escape to use sampler.");
     setWantsKeyboardFocus(true);
+
+    markdown = std::make_unique<sst::jucegui::markdown::MarkdownComponent>();
+    editor->themeApplier.applyWelcomeMarkdownTheme(markdown.get());
+
+    viewport = std::make_unique<jcmp::Viewport>("Welcome");
+    viewport->setViewedComponent(markdown.get(), false);
+    viewport->setScrollBarsShown(true, false);
+    addAndMakeVisible(*viewport);
+
+    okButton = std::make_unique<jcmp::TextPushButton>();
+    okButton->setLabel("OK");
+    okButton->setOnCallback([w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->okGotItDontShowAgain();
+    });
+    addAndMakeVisible(*okButton);
+
+    reload();
 }
+
+void WelcomeScreen::reload()
+{
+    auto md = connectors::resources::loadTextFile(resourcePath);
+    hash = hashFrom(md);
+    markdown->setMarkdown(md);
+    resized();
+}
+
+std::string WelcomeScreen::hashFrom(const std::string &md)
+{
+    uint32_t h{2166136261u};
+    auto mix = [&h](uint8_t c) {
+        h ^= c;
+        h *= 16777619u;
+    };
+
+    // whitespace runs hash as one space so rewraps and crlf checkouts don't re-show
+    bool pendingSpace{false}, started{false};
+    for (auto c : md)
+    {
+        if (std::isspace((unsigned char)c))
+        {
+            pendingSpace = started;
+            continue;
+        }
+        if (pendingSpace)
+            mix(' ');
+        pendingSpace = false;
+        started = true;
+        mix((uint8_t)c);
+    }
+
+    char res[9];
+    std::snprintf(res, sizeof(res), "%08x", h);
+    return res;
+}
+
 void WelcomeScreen::visibilityChanged()
 {
     if (isVisible())
+    {
+        reload();
+        viewport->setViewPosition(0, 0);
         grabKeyboardFocus();
+    }
 }
+
 bool WelcomeScreen::keyPressed(const juce::KeyPress &key)
 {
     if (key.getKeyCode() == juce::KeyPress::escapeKey)
@@ -54,53 +122,45 @@ bool WelcomeScreen::keyPressed(const juce::KeyPress &key)
     return false;
 }
 
+void WelcomeScreen::mouseDown(const juce::MouseEvent &e)
+{
+    // clicks inside the panel are for reading, not dismissing
+    if (!panelBounds().contains(e.getPosition()))
+        okGotItDontShowAgain();
+}
+
 void WelcomeScreen::okGotItDontShowAgain()
 {
-    editor->defaultsProvider.updateUserDefaultValue(infrastructure::welcomeScreenSeen,
-                                                    welcomeVersion);
+    editor->defaultsProvider.updateUserDefaultValue(infrastructure::welcomeHash, hash);
     setVisible(false);
 }
 
-auto txt =
-    "Welcome to the Shortcircuit XT beta! The synth is now stable, many of the "
-    "features are complete, and we are opening up the tool to a wider audience for "
-    "testing and feedback as we push towards 1.0 in 2026.\n"
-    "\n"
-    "As with all beta software, we strongly suggest you consider using limiter and "
-    "don't use in-ear headphones when experimenting.\n"
-    "\n"
-    "We love early testers, documenters, and designers on all our projects. The best way to "
-    "chat with the Surge Synth Team devs about ShortcircuitXT is to join the Surge Synth Team "
-    "discord and hop into the #using-shortcircuit or #sc-development channels. There is a link "
-    "to our discord in the synth about screen, available by pressing the logo in the upper right "
-    "corner\n\n"
-    "Finally, we love developers too! If you want to join the team and help sling some code on the "
-    "project, please get in touch.\n\n"
-    "Press escape or click on this screen to dismiss. If you want to re-review this information, "
-    "choose 'Show Welcome Screen' from the menu in the upper right corner.";
-;
+juce::Rectangle<int> WelcomeScreen::panelBounds() const
+{
+    return getLocalBounds().reduced(140, 80);
+}
+
+void WelcomeScreen::resized()
+{
+    auto bd = panelBounds().reduced(20);
+    auto buttonRow = bd.removeFromBottom(28);
+    bd.removeFromBottom(12);
+    okButton->setBounds(buttonRow.withSizeKeepingCentre(100, buttonRow.getHeight()));
+
+    viewport->setBounds(bd);
+    static constexpr int scrollBarRoom{12};
+    auto w = std::max(50, bd.getWidth() - scrollBarRoom);
+    markdown->setSize(w, markdown->getHeightForWidth(w));
+}
 
 void WelcomeScreen::paint(juce::Graphics &g)
 {
-    auto r = getLocalBounds();
-
     g.fillAll(editor->themeColor(theme::ColorMap::bg_1).withAlpha(0.6f));
 
-    auto bd = r.reduced(140, 120);
-
+    auto bd = panelBounds();
     g.setColour(editor->themeColor(theme::ColorMap::bg_1));
     g.fillRect(bd);
     g.setColour(editor->themeColor(theme::ColorMap::generic_content_medium));
     g.drawRect(bd);
-    g.setFont(editor->themeApplier.interBoldFor(40));
-    g.setColour(editor->themeColor(theme::ColorMap::generic_content_highest));
-    g.drawText("Welcome to Shortcircuit XT", bd.reduced(10), juce::Justification::centredTop);
-    g.setColour(editor->themeColor(theme::ColorMap::warning_1a));
-    g.drawText("Beta Release", bd.reduced(10).translated(0, 50), juce::Justification::centredTop);
-
-    g.setFont(editor->themeApplier.interLightFor(22));
-    g.setColour(editor->themeColor(theme::ColorMap::generic_content_high));
-    auto tb = bd.reduced(10, 120);
-    g.drawFittedText(txt, tb, juce::Justification::topLeft, 50);
 }
 } // namespace scxt::ui::app::other_screens

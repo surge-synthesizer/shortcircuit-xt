@@ -28,28 +28,44 @@
 #ifndef SCXT_SRC_SCXT_PLUGIN_APP_OTHER_SCREENS_WELCOMESCREEN_H
 #define SCXT_SRC_SCXT_PLUGIN_APP_OTHER_SCREENS_WELCOMESCREEN_H
 
+#include <memory>
+#include <string>
+
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "sst/jucegui/components/TextPushButton.h"
+#include "sst/jucegui/components/Viewport.h"
+#include "sst/jucegui/markdown/MarkdownComponent.h"
 #include "app/HasEditor.h"
 
 namespace scxt::ui::app::other_screens
 {
 struct WelcomeScreen : juce::Component, HasEditor
 {
-    /*
-     * If you update this version the user will see the welcome screen
-     * on their next startup even if they dismissed a prior version
-     */
-    static constexpr int welcomeVersion{4};
+    // editing the text changes its hash, which shows the screen to everyone again
+    static constexpr const char *resourcePath{"welcome_screen.md"};
+
     WelcomeScreen(SCXTEditor *e);
 
+    // re-reads the markdown so dev edits show on the next open
+    void reload();
+    const std::string &contentHash() const { return hash; }
+
+    static std::string hashFrom(const std::string &md);
+
     void visibilityChanged() override;
-    void mouseDown(const juce::MouseEvent &e) override { okGotItDontShowAgain(); }
+    void mouseDown(const juce::MouseEvent &e) override;
     void paint(juce::Graphics &g) override;
+    void resized() override;
 
     bool keyPressed(const juce::KeyPress &key) override;
 
     void okGotItDontShowAgain();
+    juce::Rectangle<int> panelBounds() const;
+
+    std::unique_ptr<sst::jucegui::components::Viewport> viewport;
+    std::unique_ptr<sst::jucegui::markdown::MarkdownComponent> markdown;
+    std::unique_ptr<sst::jucegui::components::TextPushButton> okButton;
+    std::string hash;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(WelcomeScreen);
 };

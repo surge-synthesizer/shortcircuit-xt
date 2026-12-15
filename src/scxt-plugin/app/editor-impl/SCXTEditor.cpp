@@ -361,8 +361,9 @@ void SCXTEditor::idle()
 
     if (checkWelcomeCountdown == 0)
     {
-        auto sc = defaultsProvider.getUserDefaultValue(scxt::infrastructure::welcomeScreenSeen, -1);
-        if (sc != other_screens::WelcomeScreen::welcomeVersion)
+        auto sc =
+            defaultsProvider.getUserDefaultValue(scxt::infrastructure::welcomeHash, std::string{});
+        if (sc != welcomeScreen->contentHash())
         {
             showWelcomeOverlay();
         }
