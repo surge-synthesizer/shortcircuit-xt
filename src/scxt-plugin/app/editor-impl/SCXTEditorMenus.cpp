@@ -541,23 +541,25 @@ void SCXTEditor::addZoomMenu(juce::PopupMenu &p, bool addTitle)
     p.addSeparator();
     p.addCustomItem(-1, std::make_unique<ZoomTypein>(this), nullptr, "Zoom percentage");
 
-    auto r = juce::PopupMenu();
-    auto invertScroll = defaultsProvider.getUserDefaultValue(infrastructure::invertScroll, 0) == 1;
-    r.addItem("Invert Mouse Scroll Direction", true, invertScroll,
-              [w = juce::Component::SafePointer(this), invertScroll]() {
-                  if (w)
-                  {
-                      auto newScrollBehavior = !invertScroll;
-                      w->defaultsProvider.updateUserDefaultValue(
-                          infrastructure::DefaultKeys::invertScroll, newScrollBehavior ? 1 : 0);
-
-                      sst::jucegui::util::setWheelInverted(newScrollBehavior);
-                  }
-              });
+    // mac takes the wheel direction from the os
+    if constexpr (sst::jucegui::util::hostWheelPlatform != sst::jucegui::util::WheelPlatform::Mac)
+    {
+        auto invertScroll =
+            defaultsProvider.getUserDefaultValue(infrastructure::invertScroll, 0) == 1;
+        p.addSeparator();
+        p.addItem("Invert Mouse Wheel Direction", true, invertScroll,
+                  [w = juce::Component::SafePointer(this), invertScroll]() {
+                      if (w)
+                      {
+                          auto inv = !invertScroll;
+                          w->defaultsProvider.updateUserDefaultValue(
+                              infrastructure::DefaultKeys::invertScroll, inv ? 1 : 0);
+                          sst::jucegui::util::setWheelInverted(inv);
+                      }
+                  });
+    }
 
     p.addSeparator();
-    p.addSubMenu("Mapping Zoom", r);
-
     auto ms = juce::PopupMenu();
     auto menuSize = defaultsProvider.getUserDefaultValue(infrastructure::menuSize, 0);
     int idx{0};

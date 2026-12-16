@@ -63,6 +63,7 @@ SC_STREAMDEF(datamodel::pmd, SC_FROM({
                       {"onum", t.ordinalNumbering},
                       {"qt", (int)t.quantization},
                       {"qtp", t.quantizationParam},
+                      {"wns", t.wheelNotchStep},
                       {"cval", t.customValueLabelsWithAccuracy},
                       {"discv", dvStream},
                       {"dep", t.decimalPlaces},
@@ -98,6 +99,7 @@ SC_STREAMDEF(datamodel::pmd, SC_FROM({
                  findEnumIf(v, "dsc", to.displayScale);
                  findEnumIf(v, "qt", to.quantization);
                  findIf(v, "qtp", to.quantizationParam);
+                 findOrSet(v, "wns", 0.f, to.wheelNotchStep);
                  findIf(v, "unit", to.unit);
                  findIf(v, "usep", to.unitSeparator);
                  findIf(v, "onum", to.ordinalNumbering);

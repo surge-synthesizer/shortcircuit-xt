@@ -34,6 +34,7 @@
 #include "app/SCXTEditor.h"
 
 #include "sst/jucegui/components/MultiSwitch.h"
+#include "sst/jucegui/util/WheelCalibration.h"
 
 // We include the DSP code here so we can do a UI-side render of the EQ curve
 
@@ -524,14 +525,20 @@ struct EqNBandDisplay : EqDisplaySupport<Proc, nSub>
             {
                 if (this->isBandHovered[i])
                 {
-                    SCLOG_IF(debug,
-                             "mouseWheelMove: band " << i << " wheel delta " << wheel.deltaY);
+                    auto det = sst::jucegui::util::valueDetents(e, wheel);
+                    if (std::fabs(det) < 1e-6)
+                        break;
                     if (this->bandSelect && this->bandSelect->getValue() != i)
                         this->bandSelect->setValueFromGUI(i);
                     auto &a = this->mProcessorPane.floatAttachments[i * 3 + 2];
-                    auto newVal = a->getValue() - wheel.deltaY * 5;
-                    if (newVal >= a->getMin() && newVal <= a->getMax())
-                        a->setValueFromGUI(newVal);
+                    // wheel up narrows the band
+                    auto step = sst::jucegui::util::notchDelta(a->getMinMaxRange(),
+                                                               a->getWheelNotchStepSize(), 0.f,
+                                                               e.mods.isShiftDown(), false);
+                    auto newVal = std::clamp(a->getValue() - det * step, a->getMin(), a->getMax());
+                    this->mProcessorPane.beginEditNotifyEngine(*a);
+                    a->setValueFromGUI(newVal);
+                    this->mProcessorPane.endEditNotifyEngine(*a);
                     this->mProcessorPane.repaint();
                     break;
                 }

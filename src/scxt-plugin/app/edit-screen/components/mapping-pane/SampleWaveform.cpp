@@ -390,7 +390,7 @@ void SampleWaveform::mouseDown(const juce::MouseEvent &e)
         return;
     }
 
-    // middle drag pans the zoom container, so don't grab a marker under it
+    // middle drag zooms the container, so don't grab a marker under it
     if (e.mods.isMiddleButtonDown())
     {
         mouseState = MouseState::NONE;

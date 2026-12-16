@@ -248,10 +248,7 @@ struct PayloadDataAttachment : sst::jucegui::data::Continuous
         }
         else
         {
-            // nearest octave. Round before scaling back up, else the cast truncates and
-            // the round has nothing left to do
-            auto g = std::round(f / 12) * 12;
-            setValueFromGUI(g);
+            setValueFromGUI(f);
         }
     }
     void setValueFromGUI(const float &ff) override
@@ -372,6 +369,28 @@ struct PayloadDataAttachment : sst::jucegui::data::Continuous
     float getMin() const override { return description.minVal; }
     float getMax() const override { return description.maxVal; }
     float getDefaultValue() const override { return description.defaultVal; }
+
+    float getQuantizedStepSize() const override
+    {
+        using q_t = datamodel::pmd::Quantization;
+        // these scales quantize in display units, not stored ones
+        auto plain = description.displayScale != datamodel::pmd::CUBED_AS_DECIBEL &&
+                     description.displayScale != datamodel::pmd::SCALED_OFFSET_EXP;
+        if (plain && description.quantization == q_t::CUSTOM_INTERVAL &&
+            description.quantizationParam > 0)
+            return description.quantizationParam;
+        if (plain && description.quantization == q_t::CUSTOM_STEP_COUNT &&
+            description.quantizationParam > 0)
+            return getMinMaxRange() / description.quantizationParam;
+        return getMinMaxRange() / 10.f;
+    }
+    float getWheelNotchStepSize() const override
+    {
+        // a synced value snaps to the table anyway
+        if (isTemposynced && isTemposynced(*this))
+            return 0.f;
+        return description.wheelNotchStep;
+    }
 
     bool isBipolar() const override { return description.isBipolar(); }
 
