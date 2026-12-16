@@ -15,7 +15,7 @@ if (APPLE)
     set(RTAUDIO_API_JACK FALSE CACHE BOOL "Not on apple")
 endif()
 if (WIN32)
-    set(RTAUDIO_API_ASIO ON CACHE BOOL "Enable ASIO for Windows standalone" FORCE)
+    set(CLAP_WRAPPER_STANDALONE_ASIO ON CACHE BOOL "Enable ASIO for Windows standalone" FORCE)
 endif()
 add_subdirectory(clap/clap-wrapper EXCLUDE_FROM_ALL)
 
