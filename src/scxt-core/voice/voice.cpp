@@ -952,7 +952,7 @@ template <bool OS> bool Voice::processWithOS()
     {
         isVoicePlaying = true;
     }
-    else if (zone->parentGroup->outputInfo.playMode == engine::Group::PlayMode::LEGATO &&
+    else if (engine::Group::isLegatoLike(zone->parentGroup->outputInfo.playMode) &&
              terminationSequence < 0)
     {
         /*
