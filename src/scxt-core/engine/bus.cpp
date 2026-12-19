@@ -250,6 +250,7 @@ void Bus::sendBusEffectInfoToClient(const scxt::engine::Engine &e, int slot)
     int saz{0};
     if (busEffects[slot])
     {
+        busEffects[slot]->refreshMetadata();
         for (int i = 0; i < busEffects[slot]->numParams(); ++i)
         {
             pmds[i] = busEffects[slot]->paramAt(i);

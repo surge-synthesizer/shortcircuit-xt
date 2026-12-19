@@ -70,9 +70,16 @@ enum AvailableBusEffects
     nimbus,
     rotaryspeaker,
     floatydelay,
-    bonsai // if you make bonsai not last, make sure to update the range end
+    bonsai,
+
+    // voice processors lifted into a bus slot; see lifted_processor_effect.h
+    lifted_fastsvf,
+    lifted_compressor,
+    lifted_tilteq,
+    lifted_waveshaper,
+    lifted_tremolo // if you make this not last, make sure to update the range end
 };
-static constexpr auto LastAvailableBusEffect{bonsai};
+static constexpr auto LastAvailableBusEffect{lifted_tremolo};
 
 struct BusEffectStorage
 {
@@ -99,6 +106,8 @@ struct BusEffect
     virtual datamodel::pmd paramAt(int i) const = 0;
     virtual int numParams() const = 0;
     virtual void onSampleRateChanged() = 0;
+    // serialization thread, before metadata goes to the client
+    virtual void refreshMetadata() {}
 };
 
 std::unique_ptr<BusEffect> createEffect(AvailableBusEffects p, Engine *e, BusEffectStorage *s);

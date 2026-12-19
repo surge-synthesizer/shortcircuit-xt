@@ -120,6 +120,12 @@ struct PartEffectsPane : public HasEditor,
     void savePreset();
     void applyPresetXML(const std::string &);
 
+    // lifted voice processors use voice fx presets, remapped into the bus slots
+    void addVoicePresetItems(juce::PopupMenu &p);
+    void loadVoicePreset();
+    void saveVoicePreset();
+    void applyVoicePresetXML(const std::string &);
+
     void paintMetadata(juce::Graphics &g, const juce::Rectangle<int> &into);
 
     bool isDragging{false};
@@ -177,6 +183,16 @@ struct PartEffectsPane : public HasEditor,
 
     void rebuildWithJsonLayoutEngine(const std::string &path);
     std::vector<std::unique_ptr<juce::Component>> jsonLabels;
+
+    // a voice processor lifted into the slot draws from its voicefx layout
+    void rebuildLiftedLayout();
+    dsp::processor::ProcessorType liftedType() const;
+    // voice float i is slot i, voice int j is slot nf + j
+    int liftedSlotFor(bool isInt, int index) const;
+    int liftedIntValue(int index) const;
+    bool inLiftedLayout{false};
+    float liftedScale{1.f};
+    int liftedBottom{0};
 
   public:
     std::string resolveJsonPath(const std::string &path) const override;
