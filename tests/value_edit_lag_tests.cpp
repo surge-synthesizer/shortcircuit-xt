@@ -356,3 +356,25 @@ TEST_CASE("Retyping an fx slot mid-ramp leaves the new defaults alone", "[uilag]
     f.runBlocks(lagBlocks + 5);
     REQUIRE(part.partEffectStorage[0].params[0] == fresh);
 }
+
+TEST_CASE("A group EG edit on a sounding group ramps at the zone rate", "[uilag]")
+{
+    LagFixture f;
+    auto *group = f.eng->getPatch()->getPart(0)->getGroup(0).get();
+    f.noteOn(60);
+    f.runBlocks(4);
+    REQUIRE(group->isActive());
+
+    auto &eg = group->gegStorage[0];
+    const auto target = eg.s - 0.5f;
+    det::pokeGroupMemberValue<float>(
+        group, eg, offsetof(scxt::modulation::modulators::AdsrStorage, s), target);
+
+    // the default rate would have landed by now; 120Hz has not
+    f.runBlocks(lagBlocks - 2);
+    REQUIRE(group->isActive());
+    REQUIRE(eg.s > target);
+
+    f.runBlocks(4);
+    REQUIRE(eg.s == Approx(target));
+}
