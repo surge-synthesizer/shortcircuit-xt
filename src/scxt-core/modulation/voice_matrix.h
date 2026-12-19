@@ -220,7 +220,8 @@ struct MatrixEndpoints
         void bind(Matrix &m, engine::Zone &z);
     } outputTarget;
 
-    struct ProcessorTarget : scxt::modulation::shared::ProcessorTargetEndpointData<TG, 'proc'>
+    struct ProcessorTarget : scxt::modulation::shared::ProcessorTargetEndpointData<
+                                 TG, scxt::modulation::shared::zoneProcessorGid>
     {
         // This is out of line since it creates a calculation using zone
         // innards and we can't have an include cycle

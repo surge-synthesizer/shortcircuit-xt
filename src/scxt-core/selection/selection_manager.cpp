@@ -955,7 +955,7 @@ void SelectionManager::copyZoneOrGroupProcessorLeadToAll(bool forZone, int which
                         const auto &tz =
                             e.getPatch()->getPart(sz.part)->getGroup(sz.group)->getZone(sz.zone);
 
-                        tz->setProcessorType(which, ftype);
+                        tz->setProcessorType(which, ftype, true);
                         tz->processorStorage[which] = fz->processorStorage[which];
                         tz->setupProcessorControlDescriptions(which, ftype);
                     }
@@ -986,7 +986,7 @@ void SelectionManager::copyZoneOrGroupProcessorLeadToAll(bool forZone, int which
                     {
                         const auto &tg = e.getPatch()->getPart(sg.part)->getGroup(sg.group);
 
-                        tg->setProcessorType(which, ftype);
+                        tg->setProcessorType(which, ftype, true);
                         tg->processorStorage[which] = fz->processorStorage[which];
                         tg->setupProcessorControlDescriptions(which, ftype);
                     }

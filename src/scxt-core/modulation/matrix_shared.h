@@ -98,6 +98,12 @@ SourcePolarity routePolarity(const sourcePolarityVector_t &pv, const R &route, b
     return routePolarity(polarityOf(pv, *route.source), via, route.curve, multiplicative);
 }
 
+// streamed, so never change these values
+static constexpr uint32_t zoneProcessorGid{'proc'};
+static constexpr uint32_t groupProcessorGid{'gprc'};
+
+constexpr uint32_t processorFloatParamTid(uint32_t idx) { return 'fp  ' + (idx + '0' - ' '); }
+
 struct TargetIdentifier
 {
     uint32_t gid{0}; // this has to be unique and streaming stable
@@ -109,10 +115,9 @@ struct TargetIdentifier
         return gid == other.gid && tid == other.tid && index == other.index;
     }
 
-    bool isProcessorTarget(size_t procNum) const
-    {
-        return (gid == 'proc' || gid == 'gprc') && index == procNum;
-    }
+    bool isProcessorGid() const { return gid == zoneProcessorGid || gid == groupProcessorGid; }
+
+    bool isProcessorTarget(size_t procNum) const { return isProcessorGid() && index == procNum; }
 
     int whichProcessorFPTarget(size_t procNum) const
     {
@@ -130,8 +135,14 @@ struct TargetIdentifier
 
     void setProcessorTargetTo(size_t t)
     {
-        assert(gid == 'proc' || gid == 'gprc');
+        assert(isProcessorGid());
         index = t;
+    }
+
+    void setProcessorFPTargetTo(int fpIdx)
+    {
+        assert(isProcessorGid());
+        tid = processorFloatParamTid((uint32_t)fpIdx);
     }
 };
 
@@ -309,7 +320,7 @@ template <typename TG, uint32_t gn> struct ProcessorTargetEndpointData
     // so we can get to it without an instance
     static constexpr TG floatParam(uint32_t par, uint32_t idx)
     {
-        return TG{gn, 'fp  ' + (uint32_t)(idx + '0' - ' '), par};
+        return TG{gn, processorFloatParamTid(idx), par};
     }
 
     ProcessorTargetEndpointData(uint32_t p)
@@ -317,7 +328,7 @@ template <typename TG, uint32_t gn> struct ProcessorTargetEndpointData
     {
         for (int i = 0; i < scxt::maxProcessorFloatParams; ++i)
         {
-            fpT[i] = TG{gn, 'fp  ' + (uint32_t)(i + '0' - ' '), index};
+            fpT[i] = TG{gn, processorFloatParamTid((uint32_t)i), index};
             assert(fpT[i] == floatParam(index, i));
         }
     }
