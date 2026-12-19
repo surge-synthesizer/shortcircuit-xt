@@ -153,3 +153,46 @@ TEST_CASE("Out of range part in a zone delta is refused")
 
     REQUIRE(zone->mapping.keyboardRange.keyStart == keyStart);
 }
+
+TEST_CASE("Out of range bus send values are refused")
+{
+    using BSS = scxt::engine::Bus::BusSendStorage;
+    scxt::clients::console_ui::ConsoleHarness th;
+    th.start();
+    th.sync();
+
+    auto &busses = th.engine->getPatch()->busses;
+    auto &pb = busses.busByAddress(scxt::engine::PART_0);
+    auto before = pb.busSendStorage;
+
+    th.sendToSerialization(cmsg::SetBusSendValue({-1, offsetof(BSS, level), 0.2f}));
+    th.sendToSerialization(
+        cmsg::SetBusSendValue({scxt::engine::Patch::Busses::busCount, offsetof(BSS, level), 0.2f}));
+    // not a float field the message may write
+    th.sendToSerialization(cmsg::SetBusSendValue({scxt::engine::PART_0, offsetof(BSS, mute), 1.f}));
+    th.sendToSerialization(cmsg::SetBusSendValue({scxt::engine::PART_0, sizeof(BSS), 0.2f}));
+    th.sendToSerialization(
+        cmsg::SetBusSendValue({scxt::engine::PART_0, offsetof(BSS, sendLevels) + 1, 0.2f}));
+    th.sync();
+
+    REQUIRE(pb.busSendStorage.level == before.level);
+    REQUIRE(pb.busSendStorage.mute == before.mute);
+    REQUIRE(pb.busSendStorage.sendLevels == before.sendLevels);
+
+    // the main bus has no sends
+    auto mainBefore = busses.mainBus.busSendStorage.sendLevels;
+    th.sendToSerialization(
+        cmsg::SetBusSendValue({scxt::engine::MAIN_0, offsetof(BSS, sendLevels), 0.2f}));
+    th.sync();
+    REQUIRE(busses.mainBus.busSendStorage.sendLevels == mainBefore);
+
+    // and in-range ones still land
+    th.sendToSerialization(
+        cmsg::SetBusSendValue({scxt::engine::PART_0, offsetof(BSS, level), 0.2f}));
+    th.sendToSerialization(cmsg::SetBusSendValue(
+        {scxt::engine::PART_0, (ptrdiff_t)(offsetof(BSS, sendLevels) + sizeof(float)), 0.4f}));
+    th.sync();
+    REQUIRE(pb.busSendStorage.level == 0.2f);
+    REQUIRE(pb.busSendStorage.sendLevels[1] == 0.4f);
+    REQUIRE(pb.busSendStorage.hasSends);
+}

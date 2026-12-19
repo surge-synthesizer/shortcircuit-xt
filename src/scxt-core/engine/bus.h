@@ -52,6 +52,7 @@
 #include "utils.h"
 #include "datamodel/metadata.h"
 #include "sst/filters/HalfRateFilter.h"
+#include "sst/basic-blocks/dsp/Lag.h"
 
 #include "bus_effect.h"
 
@@ -84,6 +85,7 @@ struct Bus : MoveableOnly<Bus>, SampleRateSupport
 
     void resetBus()
     {
+        mUILag.instantlySnap();
         busSendStorage = BusSendStorage();
         for (int i = 0; i < maxEffectsPerBus; ++i)
         {
@@ -183,6 +185,9 @@ struct Bus : MoveableOnly<Bus>, SampleRateSupport
     std::array<BusEffectStorage, maxEffectsPerBus> busEffectStorage;
 
     std::array<std::unique_ptr<BusEffect>, maxEffectsPerBus> busEffects;
+
+    // ramps single float edits to the send storage and effect params
+    sst::basic_blocks::dsp::UIComponentLagHandler mUILag;
 };
 } // namespace scxt::engine
 

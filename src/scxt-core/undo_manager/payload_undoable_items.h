@@ -660,6 +660,13 @@ struct BusSendSpec
     {
         return e.getPatch()->busses.busByAddress((engine::BusAddress)a.group).busSendStorage;
     }
+    static void write(engine::Engine &e, const ZoneAddress &a, int32_t, const value_t &v)
+    {
+        auto &b = e.getPatch()->busses.busByAddress((engine::BusAddress)a.group);
+        // a ramp left running would overwrite its field next block
+        b.mUILag.instantlySnap();
+        b.busSendStorage = v;
+    }
     static void postWrite(engine::Engine &e, const ZoneAddress &a, int32_t)
     {
         e.getPatch()->busses.busByAddress((engine::BusAddress)a.group).resetSendState();

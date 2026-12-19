@@ -54,6 +54,7 @@ void Patch::process(Engine &e)
     {
         if (!busses.busUsed[b.address])
         {
+            b.mUILag.instantlySnap();
             continue;
         }
         b.process();

@@ -188,6 +188,7 @@ enum ClientToSerializationMessagesIds
     c2s_set_mixer_effect,
     c2s_set_mixer_effect_storage,
     c2s_set_mixer_send_storage,
+    c2s_set_mixer_send_value,
 
     // Browser functions
     c2s_add_browser_device_location,
