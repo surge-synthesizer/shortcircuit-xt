@@ -60,14 +60,14 @@ inline void setProcessorType(const setProcessorPayload_t &whichToType, engine::E
         assert(sg.empty() || lg.has_value());
         if (!sg.empty() && lg.has_value())
         {
-            undo::pushPayloadUndo<undo::GroupProcessorSpec>(engine, w);
+            undo::pushPayloadUndo<undo::GroupProcessorTypeSpec>(engine, w);
 
             cont.scheduleAudioThreadCallback(
                 [gs = sg, which = w, type = id](auto &e) {
                     for (const auto &a : gs)
                     {
                         const auto &g = e.getPatch()->getPart(a.part)->getGroup(a.group);
-                        g->setProcessorType(which, (dsp::processor::ProcessorType)type);
+                        g->setProcessorType(which, (dsp::processor::ProcessorType)type, true);
                     }
                 },
                 [a = *lg, which = w](const auto &engine) {
@@ -78,9 +78,8 @@ inline void setProcessorType(const setProcessorPayload_t &whichToType, engine::E
                             false, which, true, g->processorDescription[which],
                             g->processorStorage[which]},
                         *(engine.getMessageController()));
-                    serializationSendToClient(messaging::client::s2c_update_group_matrix_metadata,
-                                              modulation::getGroupMatrixMetadata(*g),
-                                              *(engine.getMessageController()));
+                    engine.getSelectionManager()->configureAndSendZoneOrGroupModMatrixMetadata(
+                        a.part, a.group, -1);
                 });
         }
         return;
@@ -94,7 +93,7 @@ inline void setProcessorType(const setProcessorPayload_t &whichToType, engine::E
 
         if (!sz.empty() && lz.has_value())
         {
-            undo::pushPayloadUndo<undo::ZoneProcessorSpec>(engine, w);
+            undo::pushPayloadUndo<undo::ZoneProcessorTypeSpec>(engine, w);
 
             cont.scheduleAudioThreadCallback(
                 [zs = sz, which = w, type = id](auto &e) {
@@ -102,7 +101,7 @@ inline void setProcessorType(const setProcessorPayload_t &whichToType, engine::E
                     {
                         const auto &z =
                             e.getPatch()->getPart(a.part)->getGroup(a.group)->getZone(a.zone);
-                        z->setProcessorType(which, (dsp::processor::ProcessorType)type);
+                        z->setProcessorType(which, (dsp::processor::ProcessorType)type, true);
                     }
                 },
                 [a = *lz, which = w](const auto &engine) {
@@ -114,9 +113,8 @@ inline void setProcessorType(const setProcessorPayload_t &whichToType, engine::E
                             true, which, true, z->processorDescription[which],
                             z->processorStorage[which]},
                         *(engine.getMessageController()));
-                    serializationSendToClient(messaging::client::s2c_update_zone_matrix_metadata,
-                                              voice::modulation::getVoiceMatrixMetadata(*z),
-                                              *(engine.getMessageController()));
+                    engine.getSelectionManager()->configureAndSendZoneOrGroupModMatrixMetadata(
+                        a.part, a.group, a.zone);
                 });
         }
     }
@@ -136,7 +134,7 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
         assert(sg.empty() || lg.has_value());
         if (!sg.empty() && lg.has_value())
         {
-            undo::pushPayloadUndo<undo::GroupProcessorSpec>(engine, w);
+            undo::pushPayloadUndo<undo::GroupProcessorTypeSpec>(engine, w);
 
             cont.scheduleAudioThreadCallback(
                 [gs = sg, which = w, st = storage](auto &e) {
@@ -144,7 +142,7 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                     {
                         const auto &g = e.getPatch()->getPart(a.part)->getGroup(a.group);
                         if (g->processorStorage[which].type != st.type)
-                            g->setProcessorType(which, st.type);
+                            g->setProcessorType(which, st.type, true);
                         g->processorStorage[which] = st;
                         g->checkOrAdjustIntConsistency(which, false);
                     }
@@ -158,9 +156,8 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                             false, which, true, g->processorDescription[which],
                             g->processorStorage[which]},
                         *(engine.getMessageController()));
-                    serializationSendToClient(messaging::client::s2c_update_group_matrix_metadata,
-                                              modulation::getGroupMatrixMetadata(*g),
-                                              *(engine.getMessageController()));
+                    engine.getSelectionManager()->configureAndSendZoneOrGroupModMatrixMetadata(
+                        a.part, a.group, -1);
                 });
         }
         return;
@@ -174,7 +171,7 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
 
         if (!sz.empty() && lz.has_value())
         {
-            undo::pushPayloadUndo<undo::ZoneProcessorSpec>(engine, w);
+            undo::pushPayloadUndo<undo::ZoneProcessorTypeSpec>(engine, w);
 
             cont.scheduleAudioThreadCallback(
                 [zs = sz, which = w, st = storage](auto &e) {
@@ -183,7 +180,7 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                         const auto &z =
                             e.getPatch()->getPart(a.part)->getGroup(a.group)->getZone(a.zone);
                         if (z->processorStorage[which].type != st.type)
-                            z->setProcessorType(which, st.type);
+                            z->setProcessorType(which, st.type, true);
                         z->processorStorage[which] = st;
                         z->checkOrAdjustIntConsistency(which, false);
                     }
@@ -199,9 +196,8 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                             true, which, true, z->processorDescription[which],
                             z->processorStorage[which]},
                         *(engine.getMessageController()));
-                    serializationSendToClient(messaging::client::s2c_update_zone_matrix_metadata,
-                                              voice::modulation::getVoiceMatrixMetadata(*z),
-                                              *(engine.getMessageController()));
+                    engine.getSelectionManager()->configureAndSendZoneOrGroupModMatrixMetadata(
+                        a.part, a.group, a.zone);
                 });
         }
     }
@@ -215,7 +211,7 @@ using copyProcessorLeadPayload_t = std::pair<bool, int>;
 inline void copyProcessorLeadToAll(const copyProcessorLeadPayload_t &payload,
                                    engine::Engine &engine)
 {
-    undo::pushZoneOrGroupPayloadUndo<undo::ZoneProcessorSpec, undo::GroupProcessorSpec>(
+    undo::pushZoneOrGroupPayloadUndo<undo::ZoneProcessorTypeSpec, undo::GroupProcessorTypeSpec>(
         engine, payload.first, payload.second);
     engine.getSelectionManager()->copyZoneOrGroupProcessorLeadToAll(payload.first, payload.second);
 }

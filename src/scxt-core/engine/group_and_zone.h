@@ -71,7 +71,9 @@ template <typename T> struct HasGroupZoneProcessors
 
     T *asT() { return static_cast<T *>(this); }
     static constexpr int processorCount{scxt::processorsPerZoneAndGroup};
-    void setProcessorType(int whichProcessor, dsp::processor::ProcessorType type);
+    // moveModulationByRole retargets routes on a param to the new type's param with the same role
+    void setProcessorType(int whichProcessor, dsp::processor::ProcessorType type,
+                          bool moveModulationByRole = false);
     void setupProcessorControlDescriptions(int whichProcessor, dsp::processor::ProcessorType,
                                            dsp::processor::Processor *tmpProcessor = nullptr,
                                            bool reClampFloatValues = false);

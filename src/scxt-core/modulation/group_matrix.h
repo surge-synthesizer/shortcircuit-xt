@@ -162,7 +162,8 @@ struct GroupMatrixEndpoints
     };
     std::array<LFOTarget, scxt::lfosPerGroup> lfo;
 
-    struct ProcessorTarget : scxt::modulation::shared::ProcessorTargetEndpointData<TG, 'gprc'>
+    struct ProcessorTarget : scxt::modulation::shared::ProcessorTargetEndpointData<
+                                 TG, scxt::modulation::shared::groupProcessorGid>
     {
         // This is out of line since it creates a calculation using zone
         // innards and we can't have an include cycle

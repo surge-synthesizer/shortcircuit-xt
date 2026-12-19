@@ -309,7 +309,8 @@ voiceMatrixMetadata_t getVoiceMatrixMetadata(const engine::Zone &z)
     auto tgtCmp = [e](const namedTarget_t &a, const namedTarget_t &b) {
         const auto &ta = std::get<0>(a);
         const auto &tb = std::get<0>(b);
-        if (ta.gid == 'proc' && tb.gid == ta.gid && tb.index == ta.index)
+        if (ta.gid == scxt::modulation::shared::zoneProcessorGid && tb.gid == ta.gid &&
+            tb.index == ta.index)
         {
             return ta.tid < tb.tid;
         }
@@ -407,7 +408,8 @@ scxt::modulation::SourcePolarity sourcePolarity(const engine::Zone &z,
 }
 
 MatrixEndpoints::ProcessorTarget::ProcessorTarget(engine::Engine *e, uint32_t p)
-    : scxt::modulation::shared::ProcessorTargetEndpointData<TG, 'proc'>(p)
+    : scxt::modulation::shared::ProcessorTargetEndpointData<
+          TG, scxt::modulation::shared::zoneProcessorGid>(p)
 {
     auto ptFn = [](const engine::Zone &z, const MatrixConfig::TargetIdentifier &t) -> std::string {
         auto &d = z.processorDescription[t.index];
