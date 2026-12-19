@@ -163,6 +163,7 @@ HAS_MEMFN(getKeytrackDefault);
 HAS_MEMFN(getKeytrack);
 HAS_MEMFN(checkParameterConsistency);
 HAS_MEMFN(updateFloatParamsOnIntParamChange);
+HAS_MEMFN(updateIntParamsOnIntParamChange);
 HAS_MEMFN(getMonoToStereoSetting);
 HAS_MEMFN(remapParametersForStreamingVersion);
 
@@ -176,6 +177,8 @@ template <typename T> struct SSTVoiceEffectShim : T
                   HasMemFn_getMonoToStereoSetting<T>::value);
     // the int change remap only runs behind the consistency check
     static_assert(!HasMemFn_updateFloatParamsOnIntParamChange<T>::value ||
+                  HasMemFn_checkParameterConsistency<T>::value);
+    static_assert(!HasMemFn_updateIntParamsOnIntParamChange<T>::value ||
                   HasMemFn_checkParameterConsistency<T>::value);
     template <class... Args> SSTVoiceEffectShim(Args &&...a) : T(std::forward<Args>(a)...)
     {
@@ -368,6 +371,14 @@ template <typename T> struct SSTVoiceEffectShim : T
         if constexpr (HasMemFn_updateFloatParamsOnIntParamChange<T>::value)
         {
             T::updateFloatParamsOnIntParamChange(intIndex, oldValue, fparam);
+        }
+    }
+
+    void remapIntsForIntChange(size_t intIndex, int oldValue, int *iparam) override
+    {
+        if constexpr (HasMemFn_updateIntParamsOnIntParamChange<T>::value)
+        {
+            T::updateIntParamsOnIntParamChange(intIndex, oldValue, iparam);
         }
     }
 

@@ -67,7 +67,6 @@ enum ProcessorType
 {
     proct_none = 0,
     proct_CytomicSVF,
-    proct_CytomicSVFCascade,
     proct_StaticPhaser,
     proct_SurgeBiquads,
     proct_VemberClassic,
@@ -285,6 +284,8 @@ struct Processor : MoveableOnly<Processor>, SampleRateSupport
 
     // iparam already holds the new value; the host clamps every float to range afterwards
     virtual void remapFloatsForIntChange(size_t intIndex, int oldValue, float *fparam) {}
+    // iparam already holds the new value and may rewrite other ints
+    virtual void remapIntsForIntChange(size_t intIndex, int oldValue, int *iparam) {}
 
     virtual void resetMetadata() { assert(false); }
 

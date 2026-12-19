@@ -292,7 +292,15 @@ bool LiftedProcessorEffect::adjustForIntChange(Engine *e, dproc::ProcessorType t
     {
         auto ov = (int)std::round(from.params[nf + j]);
         if (j != tp.stereoInt && ov != tp.ip[j])
+        {
+            tp.p->remapIntsForIntChange(j, ov, tp.ip);
             tp.p->remapFloatsForIntChange(j, ov, tp.fp);
+        }
+    }
+    for (int j = 0; j < ni; ++j)
+    {
+        if (j != tp.stereoInt)
+            to.params[nf + j] = (float)tp.ip[j];
     }
     tp.p->resetMetadata();
 

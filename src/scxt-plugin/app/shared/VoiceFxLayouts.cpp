@@ -50,7 +50,6 @@ std::optional<std::string> voiceFxLayoutPath(dproc::ProcessorType t)
         {dproc::proct_tripole, "voicefx-layouts/filters/tripole.json"},
         {dproc::proct_snhfilter, "voicefx-layouts/filters/sample-and-hold.json"},
         {dproc::proct_CytomicSVF, "voicefx-layouts/filters/fast-svf.json"},
-        {dproc::proct_CytomicSVFCascade, "voicefx-layouts/filters/fast-svf-24.json"},
         {dproc::proct_StaticPhaser, "voicefx-layouts/filters/static-phaser.json"},
         {dproc::proct_utilfilt, "voicefx-layouts/filters/utility-filter.json"},
 
