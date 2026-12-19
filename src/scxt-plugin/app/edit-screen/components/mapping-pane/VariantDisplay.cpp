@@ -649,7 +649,7 @@ void VariantDisplay::rebuild()
         variantPlaymodeButton->setLabel("RAND NO RPT");
         break;
     case engine::Zone::RANDOM_CYCLE:
-        variantPlaymodeButton->setLabel("EXCL RAND");
+        variantPlaymodeButton->setLabel("SHUFFLE");
         break;
     case engine::Zone::UNISON:
         variantPlaymodeButton->setLabel("UNISON");
