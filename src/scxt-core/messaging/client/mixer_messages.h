@@ -157,6 +157,7 @@ inline void setBusSendStorage(const setBusSendStorage_t &payload, engine::Engine
     }
     cont.scheduleAudioThreadCallback([p = payload](auto &e) {
         auto [bus, bss] = p;
+        e.getPatch()->busses.busByAddress((engine::BusAddress)bus).mUILag.instantlySnap();
         e.getPatch()->busses.busByAddress((engine::BusAddress)bus).busSendStorage = bss;
         e.getPatch()->busses.busByAddress((engine::BusAddress)bus).resetSendState();
         e.getPatch()->busses.reconfigureSolo();
@@ -165,6 +166,70 @@ inline void setBusSendStorage(const setBusSendStorage_t &payload, engine::Engine
 }
 CLIENT_TO_SERIAL(SetBusSendStorage, c2s_set_mixer_send_storage, setBusSendStorage_t,
                  setBusSendStorage(payload, engine, cont));
+
+// the float fields a single value edit may address: level, pan and the send levels
+inline bool isBusSendFloatOffset(ptrdiff_t d, bool &isSend)
+{
+    using S = engine::Bus::BusSendStorage;
+    isSend = false;
+    if (d == (ptrdiff_t)offsetof(S, level) || d == (ptrdiff_t)offsetof(S, pan))
+        return true;
+    auto s0 = (ptrdiff_t)offsetof(S, sendLevels);
+    if (d >= s0 && d < s0 + (ptrdiff_t)sizeof(S::sendLevels) && (d - s0) % sizeof(float) == 0)
+    {
+        isSend = true;
+        return true;
+    }
+    return false;
+}
+
+// audio thread half of SetBusSendValue; offset already checked
+inline void applyBusSendValue(engine::Engine &e, int bus, ptrdiff_t d, float v, bool isSend)
+{
+    auto &busses = e.getPatch()->busses;
+    auto &b = busses.busByAddress((engine::BusAddress)bus);
+    auto *dest = (float *)(((uint8_t *)&b.busSendStorage) + d);
+    if (b.wasSilent || !busses.busUsed[bus])
+    {
+        b.mUILag.instantlySnap();
+        *dest = v;
+        b.resetSendState();
+    }
+    else
+    {
+        b.mUILag.setNewDestination(dest, v);
+        // from the target, since a send ramping up from zero reads zero for a block
+        if (isSend && v != 0.f)
+            b.busSendStorage.hasSends = true;
+    }
+}
+
+using setBusSendValue_t = std::tuple<int, ptrdiff_t, float>; // bus, offset, value
+inline void setBusSendValue(const setBusSendValue_t &payload, engine::Engine &engine,
+                            messaging::MessageController &cont)
+{
+    auto [bus, d, v] = payload;
+    bool isSend{false};
+    if (bus < 0 || bus >= engine::Patch::Busses::busCount || !isBusSendFloatOffset(d, isSend))
+    {
+        SCLOG_IF(warnings, "SetBusSendValue out of range " << SCD(bus) << SCD(d));
+        return;
+    }
+    if (isSend && !engine.getPatch()
+                       ->busses.busByAddress((engine::BusAddress)bus)
+                       .busSendStorage.supportsSends)
+    {
+        SCLOG_IF(warnings, "SetBusSendValue send level on a bus without sends " << SCD(bus));
+        return;
+    }
+
+    undo::pushPayloadUndoFor<undo::BusSendSpec>(engine, {{-1, bus, -1}},
+                                                undo::mixerUndoIndex(bus, -1, -1));
+    cont.scheduleAudioThreadCallback(
+        [bus, d, v, isSend](auto &e) { applyBusSendValue(e, bus, d, v, isSend); });
+}
+CLIENT_TO_SERIAL_CONSTRAINED(SetBusSendValue, c2s_set_mixer_send_value, setBusSendValue_t,
+                             engine::Bus::BusSendStorage, setBusSendValue(payload, engine, cont));
 
 using busFxSwap_t = std::tuple<int16_t, int16_t, int16_t, int16_t, int16_t>;
 inline void doBusSwapFX(const busFxSwap_t &payload, engine::Engine &engine,

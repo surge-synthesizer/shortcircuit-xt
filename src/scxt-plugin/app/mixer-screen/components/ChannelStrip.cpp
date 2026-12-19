@@ -169,6 +169,16 @@ ChannelStrip::ChannelStrip(SCXTEditor *e, MixerScreen *m, int bi, BusType t)
         }
     };
 
+    // one field per tick, so the engine can ramp it
+    auto onFloatChange = [w = juce::Component::SafePointer(this)](const attachment_t &a) {
+        if (w)
+        {
+            connectors::updateSingleValue<cmsg::SetBusSendValue>(
+                w->mixer->busSendData[w->busIndex], a.value, w.getComponent(), w->busIndex);
+            w->updateValueTooltip(a);
+        }
+    };
+
     {
         int idx{0};
         fxLabel = std::make_unique<jcmp::Label>();
@@ -227,7 +237,7 @@ ChannelStrip::ChannelStrip(SCXTEditor *e, MixerScreen *m, int bi, BusType t)
         {
             auto ava = std::make_unique<attachment_t>(
                 datamodel::pmd().asPercent().withName("Aux " + std::to_string(idx + 1) + " Send"),
-                onChange, mixer->busSendData[busIndex].sendLevels[idx]);
+                onFloatChange, mixer->busSendData[busIndex].sendLevels[idx]);
             ava->sendBeginEdit = busSendBeginEdit();
             axs = std::make_unique<jcmp::HSliderFilled>();
             axs->setSource(ava.get());
@@ -263,7 +273,7 @@ ChannelStrip::ChannelStrip(SCXTEditor *e, MixerScreen *m, int bi, BusType t)
 
     panAttachment =
         std::make_unique<attachment_t>(datamodel::pmd().asPercentBipolar().withName("Pan"),
-                                       onChange, mixer->busSendData[busIndex].pan);
+                                       onFloatChange, mixer->busSendData[busIndex].pan);
     panAttachment->sendBeginEdit = busSendBeginEdit();
     panKnob = std::make_unique<jcmp::Knob>();
     panKnob->setSource(panAttachment.get());
@@ -271,8 +281,8 @@ ChannelStrip::ChannelStrip(SCXTEditor *e, MixerScreen *m, int bi, BusType t)
     setupFloatWidget(panKnob.get(), panAttachment);
 
     vcaAttachment = std::make_unique<attachment_t>(
-        datamodel::pmd().asCubicDecibelAttenuation().withName("Level").withDefault(1.0), onChange,
-        mixer->busSendData[busIndex].level);
+        datamodel::pmd().asCubicDecibelAttenuation().withName("Level").withDefault(1.0),
+        onFloatChange, mixer->busSendData[busIndex].level);
     vcaAttachment->sendBeginEdit = busSendBeginEdit();
     vcaSlider = std::make_unique<jcmp::VSlider>();
     vcaSlider->setSource(vcaAttachment.get());

@@ -2430,6 +2430,13 @@ void Engine::onPartConfigurationUpdated()
 
 void Engine::prepareToStream()
 {
+    auto &busses = getPatch()->busses;
+    busses.mainBus.mUILag.instantlySnap();
+    for (auto &b : busses.partBusses)
+        b.mUILag.instantlySnap();
+    for (auto &b : busses.auxBusses)
+        b.mUILag.instantlySnap();
+
     for (auto &part : *getPatch())
     {
         part->macroLagHandler.instantlySnap();

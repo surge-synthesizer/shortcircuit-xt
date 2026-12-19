@@ -1235,6 +1235,29 @@ TEST_CASE("Mixer bus send gesture coalesces to one undo", "[undo]")
     REQUIRE(bus.busSendStorage.sendLevels[0] == Approx(0.31f));
 }
 
+TEST_CASE("Mixer bus send value gesture coalesces to one undo", "[undo]")
+{
+    using BSS = scxt::engine::Bus::BusSendStorage;
+    UndoFixture f;
+    auto busAddr = (int)scxt::engine::BusAddress::PART_0;
+    auto &bus = f.engine().getPatch()->busses.busByAddress(scxt::engine::BusAddress::PART_0);
+    auto orig = bus.busSendStorage;
+    auto baseSize = f.undoManager().undoStackSize();
+
+    f.send(cmsg::BeginEdit({(int32_t)cmsg::EditSubtree::bus_send, false, busAddr}));
+    for (int i = 0; i < 12; ++i)
+        f.send(cmsg::SetBusSendValue({busAddr, offsetof(BSS, level), 0.5f - 0.01f * i}));
+    REQUIRE(bus.busSendStorage.level == Approx(0.39f));
+    REQUIRE(f.undoManager().undoStackSize() == baseSize + 1);
+    f.send(cmsg::EndEdit(true));
+
+    f.sendUndo();
+    REQUIRE(bus.busSendStorage.level == Approx(orig.level));
+
+    f.sendRedo();
+    REQUIRE(bus.busSendStorage.level == Approx(0.39f));
+}
+
 TEST_CASE("Part config undo/redo", "[undo]")
 {
     UndoFixture f;

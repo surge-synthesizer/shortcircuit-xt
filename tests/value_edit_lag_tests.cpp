@@ -35,6 +35,7 @@
 #include "messaging/messaging.h"
 #include "messaging/client/detail/message_helpers.h"
 #include "messaging/client/client_messages.h"
+#include "messaging/client/mixer_messages.h"
 #include "dsp/processor/processor_impl.h"
 #include "sst/voice-effects/generator/SinePlus.h"
 
@@ -201,4 +202,79 @@ TEST_CASE("An int edit mid-ramp remaps where the float was heading", "[uilag]")
     f.runBlocks(lagBlocks + 5);
     REQUIRE(f.zone->isActive());
     REQUIRE(ps.floatParams[SinePlus::fpOffsetA] == Approx(semis));
+}
+
+namespace
+{
+using BSS = scxt::engine::Bus::BusSendStorage;
+namespace cmsg = scxt::messaging::client;
+
+scxt::engine::Bus &partBus(LagFixture &f, int part = 0)
+{
+    return f.eng->getPatch()->busses.busByAddress(
+        (scxt::engine::BusAddress)(scxt::engine::PART_0 + part));
+}
+} // namespace
+
+TEST_CASE("A level edit on a sounding bus ramps to its target", "[uilag]")
+{
+    LagFixture f;
+    f.noteOn(60);
+    f.runBlocks(4);
+    auto &b = partBus(f);
+    REQUIRE(!b.wasSilent);
+
+    auto orig = b.busSendStorage.level;
+    const auto target = orig - 0.4f;
+    cmsg::applyBusSendValue(*f.eng, scxt::engine::PART_0, offsetof(BSS, level), target, false);
+    REQUIRE(b.busSendStorage.level == Approx(orig));
+
+    f.runBlocks(1);
+    REQUIRE(b.busSendStorage.level < orig);
+    REQUIRE(b.busSendStorage.level > target);
+
+    f.runBlocks(lagBlocks + 5);
+    REQUIRE(b.busSendStorage.level == Approx(target));
+}
+
+TEST_CASE("A send rising from zero turns sends on at once", "[uilag]")
+{
+    LagFixture f;
+    f.noteOn(60);
+    f.runBlocks(4);
+    auto &b = partBus(f);
+    REQUIRE(!b.busSendStorage.hasSends);
+
+    cmsg::applyBusSendValue(*f.eng, scxt::engine::PART_0, offsetof(BSS, sendLevels), 0.5f, true);
+    // the send still reads zero, but the routing has to be on for it to ramp up audibly
+    REQUIRE(b.busSendStorage.hasSends);
+    REQUIRE(b.busSendStorage.sendLevels[0] == 0.f);
+
+    f.runBlocks(lagBlocks + 5);
+    REQUIRE(b.busSendStorage.sendLevels[0] == Approx(0.5f));
+}
+
+TEST_CASE("A level edit on an unused bus lands at once", "[uilag]")
+{
+    LagFixture f;
+    auto &b = partBus(f, 3);
+    REQUIRE(!f.eng->getPatch()->busses.busUsed[scxt::engine::PART_0 + 3]);
+
+    cmsg::applyBusSendValue(*f.eng, scxt::engine::PART_0 + 3, offsetof(BSS, pan), 0.3f, false);
+    REQUIRE(b.busSendStorage.pan == Approx(0.3f));
+}
+
+TEST_CASE("Preparing to stream lands a bus ramp", "[uilag]")
+{
+    LagFixture f;
+    f.noteOn(60);
+    f.runBlocks(4);
+    auto &b = partBus(f);
+
+    cmsg::applyBusSendValue(*f.eng, scxt::engine::PART_0, offsetof(BSS, pan), -0.6f, false);
+    f.runBlocks(1);
+    REQUIRE(b.busSendStorage.pan > -0.6f);
+
+    f.eng->prepareToStream();
+    REQUIRE(b.busSendStorage.pan == Approx(-0.6f));
 }

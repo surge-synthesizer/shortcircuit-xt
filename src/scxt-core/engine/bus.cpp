@@ -92,6 +92,7 @@ void Bus::setBusEffectType(Engine &e, int idx, scxt::engine::AvailableBusEffects
 
 void Bus::initializeAfterUnstream(Engine &e)
 {
+    mUILag.instantlySnap();
     for (int idx = 0; idx < maxEffectsPerBus; ++idx)
     {
         busEffects[idx] = createEffect(busEffectStorage[idx].type, &e, &busEffectStorage[idx]);
@@ -104,6 +105,9 @@ void Bus::initializeAfterUnstream(Engine &e)
 }
 void Bus::process()
 {
+    // ahead of the silent return so a ramp never stalls
+    mUILag.process();
+
     if (inRingout)
     {
         int idx{0};
@@ -277,6 +281,7 @@ void Bus::sendBusSendStorageToClient(const scxt::engine::Engine &e)
 
 void Bus::onSampleRateChanged()
 {
+    mUILag.setRate(120, blockSize, sampleRate);
     for (auto &fx : busEffects)
     {
         if (fx)
