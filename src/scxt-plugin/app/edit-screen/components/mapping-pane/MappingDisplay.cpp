@@ -640,6 +640,22 @@ bool MappingDisplay::zoneTableCellEdited(size_t row, int column, const std::stri
     return true;
 }
 
+void MappingDisplay::addPlayingDisplayMenuItems(juce::PopupMenu &p)
+{
+    auto toggle = [this, &p](const std::string &label, infrastructure::DefaultKeys key) {
+        auto on = (bool)editor->defaultsProvider.getUserDefaultValue(key, true);
+        p.addItem(label, true, on, [w = juce::Component::SafePointer(this), key, on]() {
+            if (!w)
+                return;
+            w->editor->defaultsProvider.updateUserDefaultValue(key, !on);
+            if (w->mappingZones)
+                w->mappingZones->repaint();
+        });
+    };
+    toggle("Show Held Notes", infrastructure::DefaultKeys::showHeldNotesInMapping);
+    toggle("Highlight Triggered Zones", infrastructure::DefaultKeys::highlightTriggeredZones);
+}
+
 void MappingDisplay::showHamburgerMenu()
 {
     juce::PopupMenu p;
@@ -659,6 +675,8 @@ void MappingDisplay::showHamburgerMenu()
                   if (w)
                       w->editor->defaultsProvider.updateUserDefaultValue(key, !allow);
               });
+
+    addPlayingDisplayMenuItems(p);
 
     auto rkKey = infrastructure::DefaultKeys::moveRootKeyWithZone;
     auto moveRK = (bool)editor->defaultsProvider.getUserDefaultValue(rkKey, true);
@@ -799,15 +817,6 @@ void MappingDisplay::setLeadSelection(const selection::SelectionManager::ZoneAdd
     {
         mappingZones->clearLeadZoneBounds();
     }
-}
-
-int MappingDisplay::voiceCountFor(const selection::SelectionManager::ZoneAddress &z)
-{
-    auto p = editor->editScreen->voiceCountByZoneAddress.find(z);
-    if (p != editor->editScreen->voiceCountByZoneAddress.end())
-        return p->second;
-
-    return 0;
 }
 
 bool MappingDisplay::isInterestedInDragSource(

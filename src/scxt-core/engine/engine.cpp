@@ -490,6 +490,8 @@ bool Engine::processAudio()
                 itm.numSamples = ns;
                 itm.midiNote = v->originalMidiKey;
                 itm.midiChannel = v->channel;
+                itm.velocity = VelocityRange::fromFloat(v->velocity);
+                itm.voiceCreationId = v->voiceCreationId;
                 itm.gated = v->isGated;
             }
             else

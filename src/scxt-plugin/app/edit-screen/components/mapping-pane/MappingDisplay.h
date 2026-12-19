@@ -218,6 +218,7 @@ struct MappingDisplay : juce::Component,
     bool showZoneNames{true};
     void setShowZoneNames(bool b);
     void showHamburgerMenu();
+    void addPlayingDisplayMenuItems(juce::PopupMenu &p);
 
     std::unique_ptr<MappingZoneHeader> zoneHeader;
 
@@ -299,8 +300,6 @@ struct MappingDisplay : juce::Component,
     void setGroupZoneMappingSummary(const engine::Part::zoneMappingSummary_t &d);
 
     void setLeadSelection(const selection::SelectionManager::ZoneAddress &za);
-
-    int voiceCountFor(const selection::SelectionManager::ZoneAddress &z);
 
     bool isInterestedInDragSource(const SourceDetails &dragSourceDetails) override;
     void itemDropped(const SourceDetails &dragSourceDetails) override;

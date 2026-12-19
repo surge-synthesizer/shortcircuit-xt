@@ -308,6 +308,8 @@ void SCXTEditor::idle()
     if (sharedUiMemoryState.voiceDisplayStateWriteCounter != lastVoiceDisplayWriteCounter)
     {
         lastVoiceDisplayWriteCounter = sharedUiMemoryState.voiceDisplayStateWriteCounter;
+        // even hidden, so a return to the screen doesn't flash voices long since started
+        editScreen->onVoiceDisplayWritten();
         if ((headerRegion->voiceCount != sharedUiMemoryState.voiceCount) ||
             (sharedUiMemoryState.forceCount != headerRegion->forceCount))
         {
@@ -320,6 +322,9 @@ void SCXTEditor::idle()
             }
         }
     }
+
+    if (editScreen->isVisible())
+        editScreen->animateVoiceDisplay();
 
     if (sharedUiMemoryState.soundingGroupsWriteCounter != lastSoundingGroupsWriteCounter)
     {

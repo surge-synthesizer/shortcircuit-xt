@@ -28,6 +28,9 @@
 #ifndef SCXT_SRC_SCXT_PLUGIN_APP_EDIT_SCREEN_COMPONENTS_MAPPING_PANE_ZONELAYOUTDISPLAY_H
 #define SCXT_SRC_SCXT_PLUGIN_APP_EDIT_SCREEN_COMPONENTS_MAPPING_PANE_ZONELAYOUTDISPLAY_H
 
+#include <array>
+#include <map>
+#include <vector>
 #include <juce_gui_basics/juce_gui_basics.h>
 #include "app/SCXTEditor.h"
 #include "engine/drop_mapping.h"
@@ -184,6 +187,28 @@ struct ZoneLayoutDisplay : juce::Component, HasEditor
     juce::Rectangle<float> drawZone(juce::Graphics &g, const engine::Part::zoneMappingItem_t &z,
                                     const juce::Colour &fillColour,
                                     const juce::Colour &borderColor);
+
+    struct PlayedNote
+    {
+        int16_t key{0}, velocity{0};
+        // below zero while the key is held
+        double releasedAt{-1.0};
+    };
+    static constexpr double noteFadeMs{100.0};
+    std::vector<PlayedNote> playedNotes;
+    std::array<uint8_t, 128> keyboardKeyState{};
+    void drawPlayedNotes(juce::Graphics &g);
+
+    static constexpr double triggerFadeMs{500.0};
+    std::map<selection::SelectionManager::ZoneAddress, double> zoneTriggerTimes;
+    uint64_t lastSeenVoiceCreationId{0};
+    float triggerHighlightFor(const selection::SelectionManager::ZoneAddress &za, double now) const;
+    void highlightTriggeredZone(juce::Graphics &g, const selection::SelectionManager::ZoneAddress &,
+                                const juce::Rectangle<float> &r, double now);
+
+    // called from the editor idle; repaints only if the notes or highlights moved
+    void voiceDisplayUpdated();
+    void animateFades();
 };
 
 } // namespace scxt::ui::app::edit_screen
