@@ -51,6 +51,7 @@ add_library(${PROJECT_NAME} STATIC
         app/shared/PartSidebarCard.cpp
         app/shared/SingleMacroEditor.cpp
         app/shared/PartEffectsPane.cpp
+        app/shared/VoiceFxLayouts.cpp
         app/shared/ZoneTable.cpp
 
         connectors/SCXTResources.cpp

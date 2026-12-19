@@ -227,7 +227,10 @@ Engine::~Engine()
     for (auto &part : *getPatch())
     {
         part->clearGroups();
+        for (auto &fx : part->partEffects)
+            fx.reset();
     }
+    getPatch()->busses.initialize();
 }
 
 thread_local bool Engine::isFullEngineUnstream{false};

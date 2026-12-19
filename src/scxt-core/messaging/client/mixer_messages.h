@@ -31,6 +31,7 @@
 #include "client_macros.h"
 #include "engine/bus.h"
 #include "engine/part.h"
+#include "engine/lifted_processor_effect.h"
 #include "undo_manager/payload_undoable_items.h"
 
 namespace scxt::messaging::client
@@ -100,14 +101,47 @@ inline void setBusEffectStorage(const setBusEffectStorage_t &payload, engine::En
         undo::pushPayloadUndoFor<undo::BusEffectSpec>(engine, {{part, bus, fxslot}},
                                                       undo::mixerUndoIndex(bus, part, fxslot));
     }
-    cont.scheduleAudioThreadCallback([p = payload](auto &e) {
-        const auto &[bus, part, fxslot, bes] = p;
-        if (bus >= 0)
-            e.getPatch()->busses.busByAddress((engine::BusAddress)bus).busEffectStorage[fxslot] =
-                bes;
-        else
-            e.getPatch()->getPart(part)->partEffectStorage[fxslot] = bes;
-    });
+    auto p = payload;
+    bool resendInfo{false};
+    {
+        auto &[bus, part, fxslot, bes] = p;
+        const auto &current = bus >= 0
+                                  ? engine.getPatch()
+                                        ->busses.busByAddress((engine::BusAddress)bus)
+                                        .busEffectStorage[fxslot]
+                                  : engine.getPatch()->getPart(part)->partEffectStorage[fxslot];
+        auto pt = engine::getLiftedProcessorType(bes.type);
+        if (pt != dsp::processor::proct_none)
+            engine::LiftedProcessorEffect::holdStereoOn(&engine, pt, bes);
+        if (pt != dsp::processor::proct_none && current.type == bes.type)
+        {
+            // voice processor metadata follows its ints, so an int edit needs fresh labels
+            resendInfo =
+                engine::LiftedProcessorEffect::adjustForIntChange(&engine, pt, current, bes);
+        }
+    }
+
+    cont.scheduleAudioThreadCallback(
+        [p](auto &e) {
+            const auto &[bus, part, fxslot, bes] = p;
+            if (bus >= 0)
+                e.getPatch()
+                    ->busses.busByAddress((engine::BusAddress)bus)
+                    .busEffectStorage[fxslot] = bes;
+            else
+                e.getPatch()->getPart(part)->partEffectStorage[fxslot] = bes;
+        },
+        [p, resendInfo](const auto &e) {
+            if (!resendInfo)
+                return;
+            const auto &[bus, part, fxslot, bes] = p;
+            if (bus >= 0)
+                e.getPatch()
+                    ->busses.busByAddress((engine::BusAddress)bus)
+                    .sendBusEffectInfoToClient(e, fxslot);
+            else
+                e.getPatch()->getPart(part)->sendBusEffectInfoToClient(e, fxslot);
+        });
 }
 CLIENT_TO_SERIAL(SetBusEffectStorage, c2s_set_mixer_effect_storage, setBusEffectStorage_t,
                  setBusEffectStorage(payload, engine, cont));

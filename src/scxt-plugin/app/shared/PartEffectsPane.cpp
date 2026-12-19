@@ -31,6 +31,8 @@
 #include "app/mixer-screen/MixerScreen.h"
 #include "app/edit-screen/components/PartEditScreen.h"
 #include "app/shared/UIHelpers.h"
+#include "app/shared/VoiceFxLayouts.h"
+#include "engine/lifted_processor_effect.h"
 
 #include "connectors/JsonLayoutEngineSupport.h"
 
@@ -40,6 +42,11 @@
 #include "sst/jucegui/components/MenuButton.h"
 #include "sst/jucegui/components/JogUpDownButton.h"
 #include "sst/effects/EffectsPresetSupport.h"
+#include "sst/voice-effects/VoiceEffectsPresetSupport.h"
+#include "sst/plugininfra/strnatcmp.h"
+
+#include <fstream>
+#include <sstream>
 
 namespace scxt::ui::app::shared
 {
@@ -73,6 +80,13 @@ void PartEffectsPane<forBus>::showFXSelectionMenu(parent_t *parent, int ba, int 
     add(engine::AvailableBusEffects::treemonster);
     add(engine::AvailableBusEffects::nimbus);
     add(engine::AvailableBusEffects::bonsai);
+    p.addSectionHeader("Voice FX");
+    p.addSeparator();
+    add(engine::AvailableBusEffects::lifted_fastsvf);
+    add(engine::AvailableBusEffects::lifted_compressor);
+    add(engine::AvailableBusEffects::lifted_tilteq);
+    add(engine::AvailableBusEffects::lifted_waveshaper);
+    add(engine::AvailableBusEffects::lifted_tremolo);
     p.showMenuAsync(parent->editor->defaultPopupMenuOptions());
 }
 
@@ -162,6 +176,7 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuild()
     floatAttachments.clear();
     boolAttachments.clear();
     jsonLabels.clear();
+    inLiftedLayout = false;
 
     if (getHeight() < 10)
         return;
@@ -188,6 +203,14 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuild()
         NS(treemonster);
         NS(rotaryspeaker);
         NS(bonsai);
+
+    case engine::AvailableBusEffects::lifted_fastsvf:
+    case engine::AvailableBusEffects::lifted_compressor:
+    case engine::AvailableBusEffects::lifted_tilteq:
+    case engine::AvailableBusEffects::lifted_waveshaper:
+    case engine::AvailableBusEffects::lifted_tremolo:
+        rebuildLiftedLayout();
+        break;
 
     case engine::AvailableBusEffects::none:
         // Explicitly do nothing
@@ -464,7 +487,8 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuildDefaultLayout()
                 auto w = attachWidgetToFloat<jcmp::Knob>(idx);
                 w->setBounds(r.withHeight(bx).reduced(2));
             }
-            else if (p.type == sst::basic_blocks::params::ParamMetaData::INT)
+            else if (p.type == sst::basic_blocks::params::ParamMetaData::INT ||
+                     p.type == sst::basic_blocks::params::ParamMetaData::BOOL)
             {
                 // make menu
                 auto w = attachMenuButtonToInt(idx);
@@ -499,6 +523,12 @@ template <bool forBus> void PartEffectsPane<forBus>::showHamburger()
     auto p = juce::PopupMenu();
     p.addSectionHeader("Presets");
     p.addSeparator();
+    if (liftedType() != dsp::processor::proct_none)
+    {
+        addVoicePresetItems(p);
+        p.showMenuAsync(editor->defaultPopupMenuOptions());
+        return;
+    }
     p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
         if (w)
             w->savePreset();
@@ -729,6 +759,17 @@ std::string PartEffectsPane<forBus>::effectDisplayName(engine::AvailableBusEffec
         return forMenu ? "Bonsai" : "BONSAI";
     case engine::rotaryspeaker:
         return forMenu ? "Rotary Speaker" : "ROTARY";
+    case engine::lifted_fastsvf:
+    case engine::lifted_compressor:
+    case engine::lifted_tilteq:
+    case engine::lifted_waveshaper:
+    case engine::lifted_tremolo:
+    {
+        auto n = engine::getBusEffectDisplayName(t);
+        if (!forMenu)
+            std::transform(n.begin(), n.end(), n.begin(), ::toupper);
+        return n;
+    }
     }
 
     return "GCC gives strictly correct, but not useful in this case, warnings";
@@ -804,15 +845,49 @@ std::string PartEffectsPane<forBus>::resolveJsonPath(const std::string &path) co
 
 template <bool forBus>
 void PartEffectsPane<forBus>::createBindAndPosition(
-    const sst::jucegui::layouts::json_document::Control &ctrl,
+    const sst::jucegui::layouts::json_document::Control &jsonCtrl,
     const sst::jucegui::layouts::json_document::Class &cls)
 {
+    auto ctrl = jsonCtrl;
     auto onError = [this, ctrl](const auto &s) {
         editor->displayError("JSON Error : " + ctrl.name, s);
     };
-    auto intAttI = [](int i) { return 0; };
+    std::function<int(int)> intAttI = [](int i) { return 0; };
 
     auto zeroPoint = getContentArea().getTopLeft();
+
+    if (inLiftedLayout)
+    {
+        intAttI = [this](int i) { return liftedIntValue(i); };
+        if (!connectors::jsonlayout::isVisible(ctrl, intAttI, onError))
+            return;
+        if (cls.controlType == "hamburger-stereo")
+            return;
+
+        auto sc = [this](int v) { return v < 0 ? v : (int)std::round(v * liftedScale); };
+        ctrl.position.x = sc(ctrl.position.x);
+        ctrl.position.y = sc(ctrl.position.y);
+        ctrl.position.w = sc(ctrl.position.w);
+        ctrl.position.h = sc(ctrl.position.h);
+        if (ctrl.lineSegment.has_value())
+        {
+            ctrl.lineSegment->x0 = sc(ctrl.lineSegment->x0);
+            ctrl.lineSegment->y0 = sc(ctrl.lineSegment->y0);
+            ctrl.lineSegment->x1 = sc(ctrl.lineSegment->x1);
+            ctrl.lineSegment->y1 = sc(ctrl.lineSegment->y1);
+        }
+
+        if (ctrl.binding.has_value())
+        {
+            auto slot = liftedSlotFor(ctrl.binding->type == "int", ctrl.binding->index);
+            // unused and stereo-switch slots report NONE, so their controls are dropped
+            if (slot < 0 || getPartFXStorage().first[slot].type ==
+                                sst::basic_blocks::params::ParamMetaData::NONE)
+                return;
+            ctrl.binding->index = slot;
+        }
+        liftedBottom = std::max(liftedBottom, ctrl.position.y + std::max(ctrl.position.h, 0));
+    }
 
     if (ctrl.binding.has_value() && ctrl.binding->type == "float")
     {
@@ -850,19 +925,47 @@ void PartEffectsPane<forBus>::createBindAndPosition(
 
         const auto &metadata = getPartFXStorage().first;
 
+        if (inLiftedLayout && ctrl.enabledIf.has_value())
+            ed->setEnabled(connectors::jsonlayout::isEnabled(ctrl, intAttI, onError));
+
         if (metadata[pidx].canDeactivate)
         {
             auto power = attachToggleToDeactivated(pidx);
             power->setBounds(zeroPoint.x + ctrl.position.x + ctrl.position.w - 4,
                              zeroPoint.y + ctrl.position.y, 10, 10);
+            // deliberate: the deactivate toggle wins over enabled-if
             auto en = !getPartFXStorage().second.deact[pidx];
             ed->setEnabled(en);
         }
 
-        if (auto lab = connectors::jsonlayout::createControlLabel(ctrl, cls, *this, zeroPoint))
+        // voice layouts label floats with the param short name unless they say otherwise
+        std::optional<std::string> labelOverride;
+        bool suppressLabel{false};
+        if (inLiftedLayout)
         {
-            addAndMakeVisible(*lab);
-            jsonLabels.push_back(std::move(lab));
+            auto labelSource = ctrl.labelSource;
+            if (!labelSource.has_value() && !ctrl.label.has_value())
+                labelSource = "short";
+            if (labelSource.has_value())
+            {
+                const auto &pmd = metadata[pidx];
+                if (*labelSource == "short")
+                    labelOverride = pmd.shortName.empty() ? pmd.name : pmd.shortName;
+                else if (*labelSource == "name")
+                    labelOverride = pmd.name;
+                else if (*labelSource == "none")
+                    suppressLabel = true;
+            }
+        }
+
+        if (!suppressLabel)
+        {
+            if (auto lab = connectors::jsonlayout::createControlLabel(ctrl, cls, *this, zeroPoint,
+                                                                      labelOverride))
+            {
+                addAndMakeVisible(*lab);
+                jsonLabels.push_back(std::move(lab));
+            }
         }
 
         components.insert(std::move(ed));
@@ -887,7 +990,11 @@ void PartEffectsPane<forBus>::createBindAndPosition(
                                                  getPartFXStorage().second.params[pidx]);
         auto ipt = std::make_unique<intProxyAttachment_t>(*at);
 
-        auto ed = connectors::jsonlayout::createDiscreteWidget(ctrl, cls, onError);
+        std::unique_ptr<jcmp::DiscreteParamEditor> ed;
+        if (cls.controlType == "waveshaper-menu")
+            ed = shared::makeWaveshaperMenu(editor);
+        else
+            ed = connectors::jsonlayout::createDiscreteWidget(ctrl, cls, onError);
         if (!ed)
         {
             onError("Unable to create editor");
@@ -896,6 +1003,33 @@ void PartEffectsPane<forBus>::createBindAndPosition(
 
         addAndMakeVisible(*ed);
         connectors::jsonlayout::attachAndPosition(this, ed, ipt, ctrl, cls, zeroPoint);
+
+        if (inLiftedLayout)
+        {
+            ed->setEnabled(connectors::jsonlayout::isEnabled(ctrl, intAttI, onError));
+
+            // voice layouts leave ints unlabelled unless asked
+            std::optional<std::string> labelOverride;
+            bool suppressLabel{!ctrl.label.has_value() && !ctrl.labelSource.has_value()};
+            if (ctrl.labelSource.has_value())
+            {
+                if (*ctrl.labelSource == "short")
+                    labelOverride = pmd.shortName.empty() ? pmd.name : pmd.shortName;
+                else if (*ctrl.labelSource == "name")
+                    labelOverride = pmd.name;
+                else if (*ctrl.labelSource == "none")
+                    suppressLabel = true;
+            }
+            if (!suppressLabel)
+            {
+                if (auto lab = connectors::jsonlayout::createControlLabel(ctrl, cls, *this,
+                                                                          zeroPoint, labelOverride))
+                {
+                    addAndMakeVisible(*lab);
+                    jsonLabels.push_back(std::move(lab));
+                }
+            }
+        }
 
         floatAttachments.insert(std::move(at));
         intProxyAttachments[pidx] = std::move(ipt);
@@ -906,6 +1040,322 @@ void PartEffectsPane<forBus>::createBindAndPosition(
     {
         addAndMakeVisible(*nw);
         jsonLabels.push_back(std::move(nw));
+    }
+}
+
+template <bool forBus> dsp::processor::ProcessorType PartEffectsPane<forBus>::liftedType() const
+{
+    return engine::getLiftedProcessorType(getPartFXStorage().second.type);
+}
+
+template <bool forBus> int PartEffectsPane<forBus>::liftedSlotFor(bool isInt, int index) const
+{
+    auto pt = liftedType();
+    auto nf = dsp::processor::getProcessorFloatParamCount(pt);
+    auto ni = dsp::processor::getProcessorIntParamCount(pt);
+    if (!isInt)
+        return (index >= 0 && index < nf) ? index : -1;
+    return (index >= 0 && index < ni) ? nf + index : -1;
+}
+
+template <bool forBus> int PartEffectsPane<forBus>::liftedIntValue(int index) const
+{
+    auto slot = liftedSlotFor(true, index);
+    if (slot < 0)
+        return 0;
+    return (int)std::round(getPartFXStorage().second.params[slot]);
+}
+
+template <bool forBus> void PartEffectsPane<forBus>::rebuildLiftedLayout()
+{
+    auto pt = liftedType();
+    auto path = voiceFxLayoutPath(pt);
+
+    components.clear();
+    floatAttachments.clear();
+    std::fill(intProxyAttachments.begin(), intProxyAttachments.end(), nullptr);
+
+    if (!path.has_value() || !connectors::jsonlayout::resolveJsonFile(*path).has_value())
+    {
+        rebuildDefaultLayout();
+        return;
+    }
+
+    // voice layouts are drawn for a wider pane
+    static constexpr float voiceLayoutWidth{212.f};
+    auto ca = getContentArea();
+    liftedScale = std::min(1.f, ca.getWidth() / voiceLayoutWidth);
+    liftedBottom = 0;
+    inLiftedLayout = true;
+
+    auto eng = sst::jucegui::layouts::JsonLayoutEngine(*this);
+    auto res = eng.processJsonPath(*path);
+    inLiftedLayout = false;
+    if (!res)
+    {
+        removeAllChildren();
+        components.clear();
+        floatAttachments.clear();
+        jsonLabels.clear();
+        rebuildDefaultLayout();
+        editor->displayError("JSON Parsing Error", *res.error);
+        return;
+    }
+
+    const auto &md = getPartFXStorage().first;
+    auto mixSlot = engine::LiftedProcessorEffect::mixSlot;
+    if (md[mixSlot].type != sst::basic_blocks::params::ParamMetaData::NONE)
+    {
+        static constexpr int knobSize{40}, labelHeight{14}, gap{20};
+        auto y = std::min(ca.getY() + liftedBottom + gap, ca.getBottom() - knobSize - labelHeight);
+        auto kb = juce::Rectangle<int>(ca.getCentreX() - knobSize / 2, y, knobSize, knobSize);
+        auto w = attachWidgetToFloat<jcmp::Knob>(mixSlot);
+        w->setBounds(kb);
+        auto l = addLabel(md[mixSlot].name);
+        l->setBounds(kb.withY(kb.getBottom()).withHeight(labelHeight).expanded(10, 0));
+    }
+}
+
+namespace
+{
+template <bool forBus> struct LiftedVoicePresetProvider
+{
+    const typename PartEffectsPane<forBus>::partFXStorage_t &pes;
+    dsp::processor::ProcessorType pt;
+    int nf, ni;
+    LiftedVoicePresetProvider(const typename PartEffectsPane<forBus>::partFXStorage_t &p,
+                              dsp::processor::ProcessorType t)
+        : pes(p), pt(t), nf(dsp::processor::getProcessorFloatParamCount(t)),
+          ni(dsp::processor::getProcessorIntParamCount(t))
+    {
+    }
+
+    std::string provideStreamingName() const
+    {
+        return dsp::processor::getProcessorStreamingName(pt);
+    }
+    int provideStreamingVersion() const { return dsp::processor::getProcessorStreamingVersion(pt); }
+    size_t provideFloatParamCount() const { return nf; }
+    size_t provideIntParamCount() const { return ni; }
+    float provideFloatParam(size_t idx) const { return pes.second.params[idx]; }
+    bool provideDeactivated(size_t idx) const { return pes.second.deact[idx]; }
+    int provideIntParam(size_t idx) const { return (int)std::round(pes.second.params[nf + idx]); }
+    bool provideTemposync() const { return pes.second.isTemposync; }
+    bool provideKeytrack() const { return false; }
+};
+
+template <bool forBus> struct LiftedVoicePresetReceiver
+{
+    typename PartEffectsPane<forBus>::partFXStorage_t &pes;
+    SCXTEditor *editor;
+    dsp::processor::ProcessorType pt;
+    int nf, ni;
+    int streamingVersion{-1};
+    LiftedVoicePresetReceiver(typename PartEffectsPane<forBus>::partFXStorage_t &p, SCXTEditor *e,
+                              dsp::processor::ProcessorType t)
+        : pes(p), editor(e), pt(t), nf(dsp::processor::getProcessorFloatParamCount(t)),
+          ni(dsp::processor::getProcessorIntParamCount(t))
+    {
+    }
+
+    bool canReceiveForStreamingName(const std::string &s)
+    {
+        return s == dsp::processor::getProcessorStreamingName(pt);
+    }
+    bool receiveStreamingVersion(int v)
+    {
+        streamingVersion = v;
+        return true;
+    }
+    bool receiveFloatParam(size_t idx, float f)
+    {
+        if (idx >= (size_t)nf)
+            return false;
+        pes.second.params[idx] = f;
+        return true;
+    }
+    bool receiveDeactivated(size_t idx, bool b)
+    {
+        if (idx >= (size_t)nf)
+            return false;
+        pes.second.deact[idx] = b;
+        return true;
+    }
+    bool receiveIntParam(size_t idx, int i)
+    {
+        if (idx >= (size_t)ni)
+            return false;
+        // the stereo switch is held on, whatever the preset says
+        if (pes.first[nf + idx].type == sst::basic_blocks::params::ParamMetaData::NONE)
+            return true;
+        pes.second.params[nf + idx] = i;
+        return true;
+    }
+    bool receiveTemposync(bool b)
+    {
+        pes.second.isTemposync = b;
+        return true;
+    }
+    bool receiveKeytrack(bool) { return true; }
+
+    void onError(const std::string &s) { editor->displayError("Preset Load Error", s); }
+};
+} // namespace
+
+template <bool forBus> void PartEffectsPane<forBus>::addVoicePresetItems(juce::PopupMenu &p)
+{
+    auto pt = liftedType();
+    auto ps = sst::voice_effects::presets::factoryPresetPathsFor(
+        dsp::processor::getProcessorStreamingName(pt));
+    if (!ps.empty())
+    {
+        std::sort(ps.begin(), ps.end(),
+                  [](auto &a, auto &b) { return strnatcasecmp(a.c_str(), b.c_str()) < 0; });
+        for (auto &item : ps)
+        {
+            auto mi = fs::path(item).filename().stem().u8string();
+            p.addItem(mi, [ic = item, w = juce::Component::SafePointer(this)]() {
+                if (w)
+                    w->applyVoicePresetXML(
+                        sst::voice_effects::presets::factoryPresetContentByPath(ic));
+            });
+        }
+    }
+
+    try
+    {
+        // the same folders the voice pane saves to
+        std::vector<fs::path> userPresets;
+        auto ud = editor->browser.voiceFxPresetDirectory;
+        std::string dn = dsp::processor::getProcessorName(pt);
+        std::string sdn = dsp::processor::getProcessorStreamingName(pt);
+        std::string sstdn = dsp::processor::getProcessorSSTVoiceDisplayName(pt);
+        std::vector<std::string> folders{dn};
+        if (sdn != dn)
+            folders.push_back(sdn);
+        if (sstdn != dn && sstdn != sdn)
+            folders.push_back(sstdn);
+        for (auto &pc : folders)
+        {
+            auto pth = ud / pc;
+            if (!fs::exists(pth))
+                continue;
+            for (auto &d : fs::directory_iterator(pth))
+                if (extensionMatches(d.path(), ".vcfx"))
+                    userPresets.push_back(d.path());
+        }
+
+        if (!userPresets.empty())
+        {
+            p.addSeparator();
+            std::sort(userPresets.begin(), userPresets.end(), [](auto &a, auto &b) {
+                return strnatcasecmp(a.filename().u8string().c_str(),
+                                     b.filename().u8string().c_str()) < 0;
+            });
+            for (auto &item : userPresets)
+            {
+                p.addItem(item.filename().stem().u8string(),
+                          [ic = item, w = juce::Component::SafePointer(this)]() {
+                              if (!w)
+                                  return;
+                              std::ifstream fst(ic);
+                              if (!fst.is_open())
+                              {
+                                  w->editor->displayError("Preset Load Error",
+                                                          "Unable to open preset file");
+                                  return;
+                              }
+                              std::stringstream iss;
+                              iss << fst.rdbuf();
+                              w->applyVoicePresetXML(iss.str());
+                          });
+            }
+        }
+    }
+    catch (fs::filesystem_error &)
+    {
+    }
+
+    p.addSeparator();
+    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->saveVoicePreset();
+    });
+    p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->loadVoicePreset();
+    });
+}
+
+template <bool forBus> void PartEffectsPane<forBus>::saveVoicePreset()
+{
+    auto pt = liftedType();
+    auto dir = editor->browser.voiceFxPresetDirectory / dsp::processor::getProcessorName(pt);
+    try
+    {
+        fs::create_directories(dir);
+    }
+    catch (fs::filesystem_error &)
+    {
+    }
+    editor->fileChooser = std::make_unique<juce::FileChooser>("Save Voice Effect Preset",
+                                                              juce::File(dir.u8string()), "*.vcfx");
+    editor->fileChooser->launchAsync(
+        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
+            juce::FileBrowserComponent::warnAboutOverwriting,
+        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
+            if (!w)
+                return;
+            auto result = c.getResults();
+            if (result.isEmpty() || result.size() > 1)
+                return;
+            auto f = guaranteeExtension(result[0], "*.vcfx");
+            auto ppa = LiftedVoicePresetProvider<forBus>(w->getPartFXStorage(), w->liftedType());
+            auto psv = sst::voice_effects::presets::toPreset(ppa);
+            if (!psv.empty() && !f.replaceWithText(psv))
+                w->editor->displayError("File Save", "Unable to save file");
+        });
+}
+
+template <bool forBus> void PartEffectsPane<forBus>::loadVoicePreset()
+{
+    auto pt = liftedType();
+    auto dir = editor->browser.voiceFxPresetDirectory / dsp::processor::getProcessorName(pt);
+    try
+    {
+        if (!fs::exists(dir))
+            dir = editor->browser.voiceFxPresetDirectory;
+    }
+    catch (fs::filesystem_error &)
+    {
+    }
+    editor->fileChooser = std::make_unique<juce::FileChooser>("Load Voice Effect Preset",
+                                                              juce::File(dir.u8string()), "*.vcfx");
+    editor->fileChooser->launchAsync(
+        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::openMode,
+        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
+            if (!w)
+                return;
+            auto result = c.getResults();
+            if (result.isEmpty() || result.size() > 1)
+                return;
+            w->applyVoicePresetXML(result[0].loadFileAsString().toStdString());
+        });
+}
+
+template <bool forBus> void PartEffectsPane<forBus>::applyVoicePresetXML(const std::string &str)
+{
+    auto &pes = getPartFXStorage();
+    auto copy = pes.second;
+    auto pra = LiftedVoicePresetReceiver<forBus>(pes, editor, liftedType());
+    if (sst::voice_effects::presets::fromPreset(str, pra))
+    {
+        busEffectStorageChangedFromGUI();
+        rebuild();
+    }
+    else
+    {
+        pes.second = copy;
     }
 }
 

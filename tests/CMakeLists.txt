@@ -16,6 +16,7 @@ add_executable(scxt-test
 		mod_tooltip_switch_tests.cpp
 		processor_int_change_tests.cpp
 		vfx_temposync_tests.cpp
+		lifted_bus_fx_tests.cpp
 		generator_tests.cpp
 
 		ui_basics.cpp

@@ -258,7 +258,11 @@ struct ConsoleUI
         otherTabSelection = p;
     }
 
-    void onBusOrPartEffectFullData(const scxt::messaging::client::busEffectFullData_t &) ON_STUB;
+    std::optional<scxt::messaging::client::busEffectFullData_t> lastBusEffectFullData;
+    void onBusOrPartEffectFullData(const scxt::messaging::client::busEffectFullData_t &d)
+    {
+        lastBusEffectFullData = d;
+    }
     void onBusOrPartSendData(const scxt::messaging::client::busSendData_t &) ON_STUB;
 
     void onBrowserRefresh(const bool) ON_STUB;

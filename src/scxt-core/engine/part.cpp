@@ -635,6 +635,7 @@ void Part::sendBusEffectInfoToClient(const Engine &e, int slot)
     int saz{0};
     if (partEffects[slot])
     {
+        partEffects[slot]->refreshMetadata();
         for (int i = 0; i < partEffects[slot]->numParams(); ++i)
         {
             pmds[i] = partEffects[slot]->paramAt(i);
