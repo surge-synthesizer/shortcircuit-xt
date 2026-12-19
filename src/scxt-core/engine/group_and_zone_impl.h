@@ -240,6 +240,8 @@ bool HasGroupZoneProcessors<T>::checkOrAdjustIntConsistency(int whichProcessor, 
 
     if (intChanged)
     {
+        tmpProcessor->remapIntsForIntChange(changedIntIndex, oldIntValue, ifp);
+        memcpy(ps.intParams.data(), ifp, sizeof(ps.intParams));
         tmpProcessor->remapFloatsForIntChange(changedIntIndex, oldIntValue, pfp);
         memcpy(ps.floatParams.data(), pfp, sizeof(ps.floatParams));
     }

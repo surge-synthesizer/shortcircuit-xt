@@ -121,7 +121,31 @@
             "position": {
                 "x": 4,
                 "y": 124,
-                "w": 207
+                "w": 101
+            }
+        },
+        "slope": {
+            "class": "jog-updown",
+            "binding": {
+                "type": "int",
+                "index": 2
+            },
+            "position": {
+                "x": 110,
+                "y": 124,
+                "w": 101
+            },
+            "enabled-if": {
+                "type": "int",
+                "index": 1,
+                "values": [
+                    0,
+                    1,
+                    2,
+                    3,
+                    4,
+                    5
+                ]
             }
         }
     }

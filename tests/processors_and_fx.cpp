@@ -161,7 +161,7 @@ TEST_CASE("Dump Processor Silence Lengths")
 namespace
 {
 // rms of the last half of a run so filter startup does not count
-double fast24RMS(int passband, int drive, int mode, float res, double freq)
+double fastSVFRMS(int passband, int slope, float res, double freq)
 {
     namespace pdsp = scxt::dsp::processor;
     static constexpr double sr{48000.0};
@@ -169,22 +169,22 @@ double fast24RMS(int passband, int drive, int mode, float res, double freq)
     scxt::engine::Engine e;
     scxt::engine::MemoryPool mp;
     pdsp::ProcessorStorage ps;
-    ps.type = pdsp::proct_CytomicSVFCascade;
+    ps.type = pdsp::proct_CytomicSVF;
 
     alignas(16) uint8_t memory[pdsp::processorMemoryBufferSize];
     float pfp[pdsp::maxProcessorFloatParams]{};
     int ifp[pdsp::maxProcessorIntParams]{};
 
     auto p =
-        pdsp::spawnProcessorInPlace(pdsp::proct_CytomicSVFCascade, &e, &mp, memory,
+        pdsp::spawnProcessorInPlace(pdsp::proct_CytomicSVF, &e, &mp, memory,
                                     pdsp::processorMemoryBufferSize, ps, pfp, ifp, false, false);
     REQUIRE(p);
     p->setSampleRate(sr);
     p->init_params();
     pfp[2] = res;
+    pfp[3] = 6.f;
     ifp[1] = passband;
-    ifp[3] = drive;
-    ifp[4] = mode;
+    ifp[2] = slope;
     p->init();
 
     alignas(16) float inL[scxt::blockSize], inR[scxt::blockSize];
@@ -217,37 +217,46 @@ double fast24RMS(int passband, int drive, int mode, float res, double freq)
 }
 } // namespace
 
-TEST_CASE("Fast SVF (24db) Modes")
+TEST_CASE("Fast SVF Slope")
 {
-    // passband order is LP, HP, BP, Notch, Peak, Allpass
-    SECTION("Every passband, drive and mode runs finite")
+    // passband order is LP, HP, BP, Notch, Peak, Allpass, Low Shelf, High Shelf, Bell
+    SECTION("Every passband at both slopes runs finite")
     {
-        for (int pb = 0; pb < 6; ++pb)
-            for (int dr = 0; dr < 2; ++dr)
-                for (int md = 0; md < 2; ++md)
-                {
-                    INFO("passband=" << pb << " drive=" << dr << " mode=" << md);
-                    fast24RMS(pb, dr, md, 0.7f, 220.0);
-                }
+        for (int pb = 0; pb < 9; ++pb)
+            for (int sl = 0; sl < 2; ++sl)
+            {
+                INFO("passband=" << pb << " slope=" << sl);
+                fastSVFRMS(pb, sl, 0.7f, 220.0);
+            }
     }
 
-    SECTION("Compensated holds lowpass passband level")
+    SECTION("24 dB lowpass and highpass cut harder than 12 dB")
     {
-        for (int dr = 0; dr < 2; ++dr)
+        // cutoff sits at 440Hz; probe three octaves away
+        for (auto [pb, freq] : {std::pair{0, 3520.0}, std::pair{1, 55.0}})
         {
-            // driven self-oscillates above 0.8
-            auto res = dr ? 0.6f : 0.9f;
-            auto standard = fast24RMS(0, dr, 0, res, 55.0);
-            auto compensated = fast24RMS(0, dr, 1, res, 55.0);
-            INFO("drive=" << dr << " standard=" << standard << " compensated=" << compensated);
-            REQUIRE(compensated > standard * 1.5);
+            auto s12 = fastSVFRMS(pb, 0, 0.f, freq);
+            auto s24 = fastSVFRMS(pb, 1, 0.f, freq);
+            INFO("passband=" << pb << " 12dB=" << s12 << " 24dB=" << s24);
+            REQUIRE(s24 < s12 * 0.1);
         }
     }
 
-    SECTION("Compensated is ignored off lowpass")
+    SECTION("24 dB leaves the passband alone")
     {
-        auto standard = fast24RMS(1, 0, 0, 0.9f, 1760.0);
-        auto compensated = fast24RMS(1, 0, 1, 0.9f, 1760.0);
-        REQUIRE(compensated == Approx(standard).margin(1e-6));
+        auto s12 = fastSVFRMS(0, 0, 0.f, 55.0);
+        auto s24 = fastSVFRMS(0, 1, 0.f, 55.0);
+        REQUIRE(s24 == Approx(s12).epsilon(0.05));
+    }
+
+    SECTION("Shelves and bell ignore the slope")
+    {
+        for (int pb = 6; pb < 9; ++pb)
+        {
+            auto s12 = fastSVFRMS(pb, 0, 0.5f, 440.0);
+            auto s24 = fastSVFRMS(pb, 1, 0.5f, 440.0);
+            INFO("passband=" << pb);
+            REQUIRE(s24 == Approx(s12).margin(1e-6));
+        }
     }
 }

@@ -762,3 +762,28 @@ TEST_CASE("Lifted bus FX metadata follows int edits", "[lifted-fx]")
         REQUIRE(d1.first[i].type == expected[i].type);
     }
 }
+
+TEST_CASE("Lifted Fast SVF drops to 12 dB on shelf and bell", "[lifted-fx]")
+{
+    std::unique_ptr<eng::Engine> e(makeEngine());
+    auto pt = eng::getLiftedProcessorType(eng::lifted_fastsvf);
+    auto nf = pdsp::getProcessorFloatParamCount(pt);
+    // ints are stereo, passband, slope
+    auto pbSlot = nf + 1, slSlot = nf + 2;
+
+    eng::BusEffectStorage from;
+    auto fx = eng::createEffect(eng::lifted_fastsvf, e.get(), &from);
+    fx->init(true);
+    from.params[slSlot] = 1.f;
+
+    auto to = from;
+    to.params[pbSlot] = 1.f;
+    eng::LiftedProcessorEffect::adjustForIntChange(e.get(), pt, from, to);
+    REQUIRE(to.params[slSlot] == 1.f);
+
+    to = from;
+    to.params[pbSlot] = 7.f;
+    REQUIRE(eng::LiftedProcessorEffect::adjustForIntChange(e.get(), pt, from, to));
+    REQUIRE(to.params[pbSlot] == 7.f);
+    REQUIRE(to.params[slSlot] == 0.f);
+}

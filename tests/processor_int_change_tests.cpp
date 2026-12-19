@@ -38,6 +38,7 @@
 #include "sst/voice-effects/generator/SinePlus.h"
 #include "sst/voice-effects/generator/TiltNoise.h"
 #include "sst/voice-effects/dynamics/Compressor.h"
+#include "sst/voice-effects/filter/FiltersPlusPlus.h"
 
 /*
  * An int param can change the range and even the units of a processor's float params. After
@@ -52,6 +53,9 @@ using PS = scxt::dsp::processor::ProcessorStorage;
 using SinePlus = sst::voice_effects::generator::SinePlus<scxt::dsp::processor::SCXTVFXConfig<1>>;
 using TiltNoise = sst::voice_effects::generator::TiltNoise<scxt::dsp::processor::SCXTVFXConfig<1>>;
 using Compressor = sst::voice_effects::dynamics::Compressor<scxt::dsp::processor::SCXTVFXConfig<1>>;
+using FastSVF =
+    sst::voice_effects::filter::FiltersPlusPlus<scxt::dsp::processor::SCXTVFXConfig<1>,
+                                                sst::filtersplusplus::FilterModel::CytomicSVF>;
 
 ptrdiff_t floatAt(int i) { return offsetof(PS, floatParams) + i * sizeof(float); }
 ptrdiff_t intAt(int i) { return offsetof(PS, intParams) + i * sizeof(int32_t); }
@@ -276,4 +280,34 @@ TEST_CASE("A full processor storage send lands inside its ranges", "[processor]"
     f.send(cmsg::SendFullProcessorStorage({true, 0, ps}));
 
     REQUIRE(f.storage(0).floatParams[SinePlus::fpOffsetA] == Approx(24.f));
+}
+
+TEST_CASE("The Fast SVF drops to 12 dB on shelf and bell", "[processor]")
+{
+    // passband order is LP, HP, BP, Notch, Peak, Allpass, Low Shelf, High Shelf, Bell
+    IntChangeFixture f;
+    f.send(cmsg::AddBlankZone({0, 0, 48, 60, 0, 127}));
+    f.selectOnly(0);
+    f.setTypeOnSelection(scxt::dsp::processor::proct_CytomicSVF);
+
+    f.setInt(FastSVF::ipSlope, 1);
+    REQUIRE(f.storage(0).intParams[FastSVF::ipSlope] == 1);
+
+    // highpass has a 24 dB form so the slope stays
+    f.setInt(FastSVF::ipPassband, 1);
+    REQUIRE(f.storage(0).intParams[FastSVF::ipSlope] == 1);
+
+    for (auto pb : {6, 7, 8})
+    {
+        f.setInt(FastSVF::ipPassband, 0);
+        f.setInt(FastSVF::ipSlope, 1);
+        f.setInt(FastSVF::ipPassband, pb);
+        INFO("passband=" << pb);
+        REQUIRE(f.storage(0).intParams[FastSVF::ipPassband] == pb);
+        REQUIRE(f.storage(0).intParams[FastSVF::ipSlope] == 0);
+    }
+
+    // and it stays at 12 coming back
+    f.setInt(FastSVF::ipPassband, 0);
+    REQUIRE(f.storage(0).intParams[FastSVF::ipSlope] == 0);
 }
