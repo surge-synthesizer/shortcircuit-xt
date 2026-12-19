@@ -2440,6 +2440,7 @@ void Engine::prepareToStream()
     for (auto &part : *getPatch())
     {
         part->macroLagHandler.instantlySnap();
+        part->fxUILag.instantlySnap();
         part->externalSignalLag.snapAllActiveToTarget();
         for (auto &g : *part)
         {

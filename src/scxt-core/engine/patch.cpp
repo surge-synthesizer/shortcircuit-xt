@@ -46,6 +46,7 @@ void Patch::process(Engine &e)
         }
         else
         {
+            part->fxUILag.instantlySnap();
             part->soundingGroups.fill(0);
         }
     }

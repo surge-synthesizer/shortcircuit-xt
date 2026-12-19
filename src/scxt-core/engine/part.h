@@ -247,6 +247,9 @@ struct Part : MoveableOnly<Part>, SampleRateSupport
         }
     } macroLagHandler{*this};
 
+    // ramps single float edits to the part effect params
+    sst::basic_blocks::dsp::UIComponentLagHandler fxUILag;
+
     enum LagIndexes
     {
         pitchBend,
@@ -262,6 +265,7 @@ struct Part : MoveableOnly<Part>, SampleRateSupport
                                                 blockSizeInv);
         externalSignalLag.snapAllActiveToTarget();
         macroLagHandler.setRate(120, scxt::blockSize, samplerate);
+        fxUILag.setRate(120, scxt::blockSize, samplerate);
         for (auto &p : partEffects)
             if (p)
                 p->onSampleRateChanged();
