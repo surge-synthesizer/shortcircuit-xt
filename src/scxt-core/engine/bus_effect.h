@@ -108,6 +108,14 @@ struct BusEffect
     virtual void onSampleRateChanged() = 0;
     // serialization thread, before metadata goes to the client
     virtual void refreshMetadata() {}
+
+    // which params a single value edit may ramp; ints and bools land at once
+    std::array<bool, BusEffectStorage::maxBusEffectParams> paramRamps{};
+    void cacheParamRamps()
+    {
+        for (int i = 0; i < BusEffectStorage::maxBusEffectParams; ++i)
+            paramRamps[i] = i < numParams() && paramAt(i).type == datamodel::pmd::FLOAT;
+    }
 };
 
 std::unique_ptr<BusEffect> createEffect(AvailableBusEffects p, Engine *e, BusEffectStorage *s);

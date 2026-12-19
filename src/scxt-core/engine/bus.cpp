@@ -85,9 +85,13 @@ std::string getBusAddressLabel(BusAddress rt, const std::string &defaultName, bo
 void Bus::setBusEffectType(Engine &e, int idx, scxt::engine::AvailableBusEffects t)
 {
     assert(idx >= 0 && idx < maxEffectsPerBus);
+    mUILag.instantlySnap();
     busEffects[idx] = createEffect(t, &e, &busEffectStorage[idx]);
     if (busEffects[idx])
+    {
         busEffects[idx]->init(true);
+        busEffects[idx]->cacheParamRamps();
+    }
 }
 
 void Bus::initializeAfterUnstream(Engine &e)
@@ -99,6 +103,7 @@ void Bus::initializeAfterUnstream(Engine &e)
         if (busEffects[idx])
         {
             busEffects[idx]->init(false);
+            busEffects[idx]->cacheParamRamps();
             sendBusEffectInfoToClient(e, idx);
         }
     }

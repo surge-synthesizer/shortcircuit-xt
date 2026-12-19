@@ -120,6 +120,7 @@ inline void doPartSwapFX(const partFxSwap_t &payload, engine::Engine &engine,
     cont.scheduleAudioThreadCallback(
         [pti = p1, b1, b2, act = (FXSlotDragAction)smc](auto &engine) {
             const auto &pt = engine.getPatch()->getPart(pti);
+            pt->fxUILag.instantlySnap();
             auto fs = pt->partEffectStorage[b1];
             auto ts = pt->partEffectStorage[b2];
 

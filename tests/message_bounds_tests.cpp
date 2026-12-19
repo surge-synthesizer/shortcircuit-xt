@@ -196,3 +196,37 @@ TEST_CASE("Out of range bus send values are refused")
     REQUIRE(pb.busSendStorage.sendLevels[1] == 0.4f);
     REQUIRE(pb.busSendStorage.hasSends);
 }
+
+TEST_CASE("Out of range fx param values are refused")
+{
+    scxt::clients::console_ui::ConsoleHarness th;
+    th.start();
+    th.sync();
+
+    // an unused part bus, so an in-range edit lands without a ramp
+    auto aux = (int)scxt::engine::PART_0;
+    th.sendToSerialization(
+        cmsg::SetBusEffectToType({aux, -1, 0, (int)scxt::engine::AvailableBusEffects::reverb1}));
+    th.sync();
+    auto &bus = th.engine->getPatch()->busses.busByAddress(scxt::engine::PART_0);
+    auto before = bus.busEffectStorage[0].params;
+
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, -1, 0, -1, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, -1, 0, scxt::maxBusEffectParams, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, -1, scxt::maxEffectsPerBus, 0, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, -1, -1, 0, 0.3f}));
+    th.sendToSerialization(
+        cmsg::SetBusEffectParam({scxt::engine::Patch::Busses::busCount, -1, 0, 0, 0.3f}));
+    // both or neither of bus and part
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, 0, 0, 0, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({-1, -1, 0, 0, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({-1, scxt::numParts, 0, 0, 0.3f}));
+    th.sendToSerialization(cmsg::SetBusEffectParam({-1, 0, scxt::maxEffectsPerPart, 0, 0.3f}));
+    th.sync();
+    REQUIRE(bus.busEffectStorage[0].params == before);
+
+    // and an in-range one still lands
+    th.sendToSerialization(cmsg::SetBusEffectParam({aux, -1, 0, 0, 0.3f}));
+    th.sync();
+    REQUIRE(bus.busEffectStorage[0].params[0] == 0.3f);
+}

@@ -203,6 +203,8 @@ struct PartEffectsPane : public HasEditor,
     // Note this idx is unused until I do cell level updates on part fx
     template <typename Att> void busEffectStorageChangedFromGUI(const Att &at, int idx);
     void busEffectStorageChangedFromGUI();
+    // one float per tick, so the engine can ramp it
+    void busEffectParamChangedFromGUI(const attachment_t &at, int idx);
 
   public:
     // The effects have names like 'flanger' and 'delay' internally but we

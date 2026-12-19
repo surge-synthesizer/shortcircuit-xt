@@ -278,3 +278,81 @@ TEST_CASE("Preparing to stream lands a bus ramp", "[uilag]")
     f.eng->prepareToStream();
     REQUIRE(b.busSendStorage.pan == Approx(-0.6f));
 }
+
+TEST_CASE("A float fx param on a sounding part ramps to its target", "[uilag]")
+{
+    LagFixture f;
+    auto &part = *f.eng->getPatch()->getPart(0);
+    part.setBusEffectType(*f.eng, 0, scxt::engine::AvailableBusEffects::reverb1);
+    REQUIRE(part.partEffects[0]->paramRamps[0]);
+
+    f.noteOn(60);
+    f.runBlocks(4);
+    REQUIRE(part.isActive());
+
+    auto &p0 = part.partEffectStorage[0].params[0];
+    auto orig = p0;
+    const auto target = orig + 0.5f;
+    cmsg::applyBusEffectParam(*f.eng, -1, 0, 0, 0, target);
+    REQUIRE(p0 == Approx(orig));
+
+    f.runBlocks(1);
+    REQUIRE(p0 > orig);
+    REQUIRE(p0 < target);
+
+    f.runBlocks(lagBlocks + 5);
+    REQUIRE(p0 == Approx(target));
+}
+
+TEST_CASE("An int fx param lands at once even while sounding", "[uilag]")
+{
+    LagFixture f;
+    auto &part = *f.eng->getPatch()->getPart(0);
+    part.setBusEffectType(*f.eng, 0, scxt::engine::AvailableBusEffects::reverb1);
+    // reverb1 shape
+    REQUIRE(!part.partEffects[0]->paramRamps[1]);
+
+    f.noteOn(60);
+    f.runBlocks(4);
+    cmsg::applyBusEffectParam(*f.eng, -1, 0, 0, 1, 2.f);
+    REQUIRE(part.partEffectStorage[0].params[1] == 2.f);
+}
+
+TEST_CASE("A float fx param on a sounding bus ramps to its target", "[uilag]")
+{
+    LagFixture f;
+    auto &b = partBus(f);
+    b.setBusEffectType(*f.eng, 0, scxt::engine::AvailableBusEffects::reverb1);
+
+    f.noteOn(60);
+    f.runBlocks(4);
+    REQUIRE(!b.wasSilent);
+
+    auto &p0 = b.busEffectStorage[0].params[0];
+    auto orig = p0;
+    const auto target = orig + 0.5f;
+    cmsg::applyBusEffectParam(*f.eng, scxt::engine::PART_0, -1, 0, 0, target);
+    f.runBlocks(1);
+    REQUIRE(p0 > orig);
+    REQUIRE(p0 < target);
+
+    f.runBlocks(lagBlocks + 5);
+    REQUIRE(p0 == Approx(target));
+}
+
+TEST_CASE("Retyping an fx slot mid-ramp leaves the new defaults alone", "[uilag]")
+{
+    LagFixture f;
+    auto &part = *f.eng->getPatch()->getPart(0);
+    part.setBusEffectType(*f.eng, 0, scxt::engine::AvailableBusEffects::reverb1);
+    f.noteOn(60);
+    f.runBlocks(4);
+
+    cmsg::applyBusEffectParam(*f.eng, -1, 0, 0, 0, part.partEffectStorage[0].params[0] + 0.5f);
+    f.runBlocks(1);
+
+    part.setBusEffectType(*f.eng, 0, scxt::engine::AvailableBusEffects::delay);
+    auto fresh = part.partEffectStorage[0].params[0];
+    f.runBlocks(lagBlocks + 5);
+    REQUIRE(part.partEffectStorage[0].params[0] == fresh);
+}

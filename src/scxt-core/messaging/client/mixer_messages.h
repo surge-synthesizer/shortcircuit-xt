@@ -125,11 +125,17 @@ inline void setBusEffectStorage(const setBusEffectStorage_t &payload, engine::En
         [p](auto &e) {
             const auto &[bus, part, fxslot, bes] = p;
             if (bus >= 0)
-                e.getPatch()
-                    ->busses.busByAddress((engine::BusAddress)bus)
-                    .busEffectStorage[fxslot] = bes;
+            {
+                auto &b = e.getPatch()->busses.busByAddress((engine::BusAddress)bus);
+                b.mUILag.instantlySnap();
+                b.busEffectStorage[fxslot] = bes;
+            }
             else
-                e.getPatch()->getPart(part)->partEffectStorage[fxslot] = bes;
+            {
+                auto &pt = e.getPatch()->getPart(part);
+                pt->fxUILag.instantlySnap();
+                pt->partEffectStorage[fxslot] = bes;
+            }
         },
         [p, resendInfo](const auto &e) {
             if (!resendInfo)
@@ -145,6 +151,69 @@ inline void setBusEffectStorage(const setBusEffectStorage_t &payload, engine::En
 }
 CLIENT_TO_SERIAL(SetBusEffectStorage, c2s_set_mixer_effect_storage, setBusEffectStorage_t,
                  setBusEffectStorage(payload, engine, cont));
+
+// audio thread half of SetBusEffectParam; addresses already checked
+inline void applyBusEffectParam(engine::Engine &e, int bus, int part, int slot, int idx, float v)
+{
+    engine::BusEffectStorage *st{nullptr};
+    engine::BusEffect *fx{nullptr};
+    sst::basic_blocks::dsp::UIComponentLagHandler *lag{nullptr};
+    bool sounding{false};
+    if (bus >= 0)
+    {
+        auto &busses = e.getPatch()->busses;
+        auto &b = busses.busByAddress((engine::BusAddress)bus);
+        st = &b.busEffectStorage[slot];
+        fx = b.busEffects[slot].get();
+        lag = &b.mUILag;
+        sounding = !b.wasSilent && busses.busUsed[bus];
+    }
+    else
+    {
+        auto &pt = e.getPatch()->getPart(part);
+        st = &pt->partEffectStorage[slot];
+        fx = pt->partEffects[slot].get();
+        lag = &pt->fxUILag;
+        sounding = pt->isActive();
+    }
+
+    if (sounding && fx && fx->paramRamps[idx])
+    {
+        lag->setNewDestination(&st->params[idx], v);
+    }
+    else
+    {
+        lag->instantlySnap();
+        st->params[idx] = v;
+    }
+}
+
+using setBusEffectParam_t =
+    std::tuple<int, int, int, int, float>; // bus/-1, part/-1, fx slot, param, value
+inline void setBusEffectParam(const setBusEffectParam_t &payload, engine::Engine &engine,
+                              messaging::MessageController &cont)
+{
+    auto [bus, part, slot, idx, v] = payload;
+    bool ok = idx >= 0 && idx < engine::BusEffectStorage::maxBusEffectParams;
+    if (bus >= 0)
+        ok = ok && part < 0 && bus < engine::Patch::Busses::busCount && slot >= 0 &&
+             slot < engine::Bus::maxEffectsPerBus;
+    else
+        ok = ok && part >= 0 && part < numParts && slot >= 0 && slot < maxEffectsPerPart;
+    if (!ok)
+    {
+        SCLOG_IF(warnings, "SetBusEffectParam out of range " << SCD(bus) << SCD(part) << SCD(slot)
+                                                             << SCD(idx));
+        return;
+    }
+
+    undo::pushPayloadUndoFor<undo::BusEffectSpec>(engine, {{part, bus, slot}},
+                                                  undo::mixerUndoIndex(bus, part, slot));
+    cont.scheduleAudioThreadCallback(
+        [bus, part, slot, idx, v](auto &e) { applyBusEffectParam(e, bus, part, slot, idx, v); });
+}
+CLIENT_TO_SERIAL(SetBusEffectParam, c2s_set_mixer_effect_param, setBusEffectParam_t,
+                 setBusEffectParam(payload, engine, cont));
 
 using setBusSendStorage_t = std::tuple<int, engine::Bus::BusSendStorage>;
 inline void setBusSendStorage(const setBusSendStorage_t &payload, engine::Engine &engine,
@@ -255,6 +324,8 @@ inline void doBusSwapFX(const busFxSwap_t &payload, engine::Engine &engine,
         [bs1, bs2, sl1, sl2, act = (FXSlotDragAction)smc](auto &engine) {
             auto &b1 = engine.getPatch()->busses.busByAddress((engine::BusAddress)bs1);
             auto &b2 = engine.getPatch()->busses.busByAddress((engine::BusAddress)bs2);
+            b1.mUILag.instantlySnap();
+            b2.mUILag.instantlySnap();
             auto fs = b1.busEffectStorage[sl1];
             auto ts = b2.busEffectStorage[sl2];
 

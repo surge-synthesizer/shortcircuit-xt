@@ -54,6 +54,7 @@ void Part::process(Engine &e)
     float defOut alignas(16)[2][blockSize];
 
     macroLagHandler.process();
+    fxUILag.process();
     externalSignalLag.processAll();
     reconfigureGroupSolo();
 
@@ -344,12 +345,14 @@ void Part::swapGroups(size_t gA, size_t gB)
 
 void Part::setupOnUnstream(Engine &e)
 {
+    fxUILag.instantlySnap();
     for (int idx = 0; idx < maxEffectsPerPart; ++idx)
     {
         partEffects[idx] = createEffect(partEffectStorage[idx].type, &e, &partEffectStorage[idx]);
         if (partEffects[idx])
         {
             partEffects[idx]->init(false);
+            partEffects[idx]->cacheParamRamps();
             sendBusEffectInfoToClient(e, idx);
         }
     }
@@ -623,9 +626,13 @@ partKeySwitchDisplay_t Part::keySwitchDisplay() const
 void Part::setBusEffectType(Engine &e, int idx, AvailableBusEffects t)
 {
     assert(idx >= 0 && idx < maxEffectsPerPart);
+    fxUILag.instantlySnap();
     partEffects[idx] = createEffect(t, &e, &partEffectStorage[idx]);
     if (partEffects[idx])
+    {
         partEffects[idx]->init(true);
+        partEffects[idx]->cacheParamRamps();
+    }
 }
 
 void Part::sendBusEffectInfoToClient(const Engine &e, int slot)

@@ -295,7 +295,7 @@ T *PartEffectsPane<forBus>::attachWidgetToFloat(int pidx)
     auto &pmd = data.first[pidx];
     auto onGuiChange = [w = juce::Component::SafePointer(this), pidx](auto &a) {
         if (w)
-            w->busEffectStorageChangedFromGUI(a, pidx);
+            w->busEffectParamChangedFromGUI(a, pidx);
     };
 
     auto at =
@@ -722,6 +722,15 @@ template <bool forBus> std::function<void()> PartEffectsPane<forBus>::makeBeginE
     };
 }
 
+template <bool forBus>
+void PartEffectsPane<forBus>::busEffectParamChangedFromGUI(const attachment_t &at, int idx)
+{
+    updateValueTooltip(at);
+    auto bus = forBus ? busAddressOrPart : -1;
+    auto pt = forBus ? -1 : busAddressOrPart;
+    sendToSerialization(cmsg::SetBusEffectParam({bus, pt, fxSlot, idx, at.value}));
+}
+
 template <bool forBus> void PartEffectsPane<forBus>::busEffectStorageChangedFromGUI()
 {
     auto &data = getPartFXStorage();
@@ -901,7 +910,7 @@ void PartEffectsPane<forBus>::createBindAndPosition(
         auto &pmd = data.first[pidx];
         auto onGuiChange = [w = juce::Component::SafePointer(this), pidx](auto &a) {
             if (w)
-                w->busEffectStorageChangedFromGUI(a, pidx);
+                w->busEffectParamChangedFromGUI(a, pidx);
         };
 
         auto at = std::make_unique<attachment_t>(pmd, onGuiChange,
