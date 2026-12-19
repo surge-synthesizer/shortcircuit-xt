@@ -148,67 +148,6 @@ void ProcessorPane::showPresetsMenu()
                       return;
                   w->pasteFromEditorClipboard();
               });
-    if (!forZone)
-    {
-        juce::PopupMenu pm;
-        pm.addItem("Constant", true,
-                   processorView.pitchControl == dsp::processor::ProcessorStorage::GP_CONSTANT,
-                   [w = juce::Component::SafePointer(this)]() {
-                       if (w)
-                       {
-                           w->processorView.pitchControl =
-                               dsp::processor::ProcessorStorage::GP_CONSTANT;
-                           w->sendToSerialization(cmsg::SendFullProcessorStorage(
-                               {w->forZone, w->index, w->processorView}));
-                       }
-                   });
-        pm.addItem("Note Priority", true,
-                   processorView.pitchControl == dsp::processor::ProcessorStorage::GP_NOTE_PRIO,
-                   [w = juce::Component::SafePointer(this)]() {
-                       if (w)
-                       {
-                           w->processorView.pitchControl =
-                               dsp::processor::ProcessorStorage::GP_NOTE_PRIO;
-                           w->sendToSerialization(cmsg::SendFullProcessorStorage(
-                               {w->forZone, w->index, w->processorView}));
-                       }
-                   });
-        pm.addItem("Latest Note", true,
-                   processorView.pitchControl == dsp::processor::ProcessorStorage::GP_LATEST,
-                   [w = juce::Component::SafePointer(this)]() {
-                       if (w)
-                       {
-                           w->processorView.pitchControl =
-                               dsp::processor::ProcessorStorage::GP_LATEST;
-                           w->sendToSerialization(cmsg::SendFullProcessorStorage(
-                               {w->forZone, w->index, w->processorView}));
-                       }
-                   });
-        pm.addItem("Highest Note", true,
-                   processorView.pitchControl == dsp::processor::ProcessorStorage::GP_HIGHEST,
-                   [w = juce::Component::SafePointer(this)]() {
-                       if (w)
-                       {
-                           w->processorView.pitchControl =
-                               dsp::processor::ProcessorStorage::GP_HIGHEST;
-                           w->sendToSerialization(cmsg::SendFullProcessorStorage(
-                               {w->forZone, w->index, w->processorView}));
-                       }
-                   });
-        pm.addItem("Lowest Note", true,
-                   processorView.pitchControl == dsp::processor::ProcessorStorage::GP_LOWEST,
-                   [w = juce::Component::SafePointer(this)]() {
-                       if (w)
-                       {
-                           w->processorView.pitchControl =
-                               dsp::processor::ProcessorStorage::GP_LOWEST;
-                           w->sendToSerialization(cmsg::SendFullProcessorStorage(
-                               {w->forZone, w->index, w->processorView}));
-                       }
-                   });
-        p.addSubMenu("Pitch Mode", pm);
-        p.addSeparator();
-    }
 
     p.addSeparator();
     p.addSectionHeader("Presets");
@@ -302,6 +241,28 @@ void ProcessorPane::showPresetsMenu()
         if (w)
             w->loadPreset();
     });
+    // only effects that keytrack read pitch
+    if (!forZone && processorControlDescription.supportsKeytrack)
+    {
+        using ps_t = dsp::processor::ProcessorStorage;
+        p.addSeparator();
+        p.addSectionHeader("Pitch Mode");
+        for (auto [pc, nm] : {std::pair{ps_t::GP_CONSTANT, "Constant"},
+                              std::pair{ps_t::GP_NOTE_PRIO, "Note Priority"},
+                              std::pair{ps_t::GP_LATEST, "Latest Note"},
+                              std::pair{ps_t::GP_HIGHEST, "Highest Note"},
+                              std::pair{ps_t::GP_LOWEST, "Lowest Note"}})
+        {
+            p.addItem(nm, true, processorView.pitchControl == pc,
+                      [pc, w = juce::Component::SafePointer(this)]() {
+                          if (!w)
+                              return;
+                          w->processorView.pitchControl = pc;
+                          w->sendToSerialization(cmsg::SendFullProcessorStorage(
+                              {w->forZone, w->index, w->processorView}));
+                      });
+        }
+    }
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
 
