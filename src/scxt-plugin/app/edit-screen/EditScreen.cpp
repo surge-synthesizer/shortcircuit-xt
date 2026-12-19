@@ -30,6 +30,8 @@
 #include "app/edit-screen/components/AdsrPane.h"
 #include "app/edit-screen/components/LFOPane.h"
 #include "app/edit-screen/components/MacroMappingVariantPane.h"
+#include "app/edit-screen/components/mapping-pane/MappingDisplay.h"
+#include "app/edit-screen/components/mapping-pane/ZoneLayoutDisplay.h"
 #include "app/edit-screen/components/ModPane.h"
 #include "app/edit-screen/components/RoutingPane.h"
 #include "app/edit-screen/components/ProcessorPane.h"
@@ -100,6 +102,20 @@ void EditScreen::onVoiceInfoChanged()
 
     mappingPane->repaint();
     partSidebar->repaint();
+}
+
+void EditScreen::onVoiceDisplayWritten()
+{
+    auto *md = mappingPane ? mappingPane->mappingDisplay.get() : nullptr;
+    if (md && md->mappingZones)
+        md->mappingZones->voiceDisplayUpdated();
+}
+
+void EditScreen::animateVoiceDisplay()
+{
+    auto *md = mappingPane ? mappingPane->mappingDisplay.get() : nullptr;
+    if (md && md->mappingZones)
+        md->mappingZones->animateFades();
 }
 
 void EditScreen::addSamplePlaybackPosition(size_t sampleIndex, int64_t samplePos)

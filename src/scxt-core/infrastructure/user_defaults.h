@@ -59,6 +59,8 @@ enum DefaultKeys
     menuSize,
     showZoneTable,
     announceNavigation,
+    highlightTriggeredZones,
+    showHeldNotesInMapping,
 
     nKeys // must be last K?
 };
@@ -116,6 +118,10 @@ inline std::string defaultKeyToString(DefaultKeys k)
         return "showZoneTable";
     case announceNavigation:
         return "announceNavigation";
+    case highlightTriggeredZones:
+        return "highlightTriggeredZones";
+    case showHeldNotesInMapping:
+        return "showHeldNotesInMapping";
     default:
         std::terminate(); // for now
     }

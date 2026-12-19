@@ -404,6 +404,8 @@ void ZoneLayoutDisplay::showMappingNonZoneMenu(const juce::Point<int> &pos)
     app::shared::populateZoneMenu(display, p, std::nullopt, {});
     p.addSeparator();
     app::shared::populatePartRightMouseMenu(display, p, editor->selectedPart);
+    p.addSeparator();
+    display->addPlayingDisplayMenuItems(p);
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
@@ -428,6 +430,8 @@ void ZoneLayoutDisplay::showZoneMenu(const selection::SelectionManager::ZoneAddr
         p.addSeparator();
 
     app::shared::populatePartRightMouseMenu(display, p, part);
+    p.addSeparator();
+    display->addPlayingDisplayMenuItems(p);
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
@@ -854,36 +858,7 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
         }
     }
 
-    auto drawVoiceMarkers = [&g](const juce::Rectangle<float> &c, int ct) {
-        if (ct == 0)
-            return;
-        auto r = c.reduced(2).withTrimmedTop(25);
-
-        int vrad{8};
-        if (r.getWidth() < vrad)
-        {
-            vrad = r.getWidth();
-            auto b = r.withTop(r.getBottom() - vrad).withWidth(vrad);
-            g.setColour(juce::Colours::orange);
-            g.fillRoundedRectangle(b.toFloat(), 1);
-            return;
-        }
-        auto b = r.withTop(r.getBottom() - vrad).withWidth(vrad);
-        g.setColour(juce::Colours::orange);
-        for (int i = 0; i < ct; ++i)
-        {
-            g.fillRoundedRectangle(b.reduced(1).toFloat(), 1);
-            b = b.translated(vrad, 0);
-            if (!r.contains(b))
-            {
-                b.setX(r.getX());
-                b = b.translated(0, -vrad);
-
-                if (!r.contains(b))
-                    return;
-            }
-        }
-    };
+    auto now = juce::Time::getMillisecondCounterHiRes();
 
     for (const auto &drawSelected : {false, true})
     {
@@ -925,14 +900,12 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
             }
 
             r = drawZone(g, z, fillColor, borderColor);
+            highlightTriggeredZone(g, z.address, r, now);
             if (z.features & engine::GroupZoneFeatures::LINKED_SELECTION)
                 hatchZone(g, r, borderColor);
 
             if (display->showZoneNames)
                 labelZoneRectangle(g, r, z.name, textColor);
-
-            auto ct = display->voiceCountFor(z.address);
-            drawVoiceMarkers(r, ct);
         }
     }
 
@@ -959,15 +932,15 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
                 borderColor = editor->themeColor(theme::ColorMap::warning_1a);
             }
             auto r = drawZone(g, z, selZoneColor, borderColor);
+            highlightTriggeredZone(g, z.address, r, now);
             if (z.features & engine::GroupZoneFeatures::LINKED_SELECTION)
                 hatchZone(g, r, borderColor);
             if (display->showZoneNames)
                 labelZoneRectangle(g, r, z.name, textColor);
-
-            auto ct = display->voiceCountFor(z.address);
-            drawVoiceMarkers(r, ct);
         }
     }
+
+    drawPlayedNotes(g);
 
     if (display->isUndertakingDrop &&
         (display->currentDragSource.isNone() || display->currentDragSource.isSingleSample()))
@@ -1073,6 +1046,170 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
 }
 
 void ZoneLayoutDisplay::resized() {}
+
+void ZoneLayoutDisplay::drawPlayedNotes(juce::Graphics &g)
+{
+    if (playedNotes.empty() || !(bool)editor->defaultsProvider.getUserDefaultValue(
+                                   infrastructure::DefaultKeys::showHeldNotesInMapping, true))
+        return;
+
+    auto fill = editor->themeColor(theme::ColorMap::generic_content_high);
+    auto edge = editor->themeColor(theme::ColorMap::generic_content_medium);
+    auto now = juce::Time::getMillisecondCounterHiRes();
+    for (const auto &n : playedNotes)
+    {
+        auto alpha = 1.f;
+        if (n.releasedAt >= 0)
+            alpha = (float)std::clamp(1.0 - (now - n.releasedAt) / noteFadeMs, 0.0, 1.0);
+        if (alpha <= 0.f)
+            continue;
+
+        auto cell = rectangleForRange(n.key, n.key, n.velocity, n.velocity + 1);
+        auto d = std::clamp(cell.getWidth() * 0.8f - 2.f, 5.f, 10.f);
+        auto c = juce::Rectangle<float>(d, d).withCentre(cell.getCentre());
+        g.setColour(fill.withMultipliedAlpha(alpha));
+        g.fillEllipse(c);
+        g.setColour(edge.withMultipliedAlpha(alpha));
+        g.drawEllipse(c, 1.f);
+    }
+}
+
+float ZoneLayoutDisplay::triggerHighlightFor(const selection::SelectionManager::ZoneAddress &za,
+                                             double now) const
+{
+    auto p = zoneTriggerTimes.find(za);
+    if (p == zoneTriggerTimes.end())
+        return 0.f;
+    auto frac = (now - p->second) / triggerFadeMs;
+    return (float)std::clamp(1.0 - frac, 0.0, 1.0);
+}
+
+void ZoneLayoutDisplay::highlightTriggeredZone(juce::Graphics &g,
+                                               const selection::SelectionManager::ZoneAddress &za,
+                                               const juce::Rectangle<float> &r, double now)
+{
+    auto amt = triggerHighlightFor(za, now);
+    if (amt <= 0.f)
+        return;
+    g.setColour(juce::Colours::white.withAlpha(0.2f * amt));
+    g.fillRect(r);
+}
+
+void ZoneLayoutDisplay::voiceDisplayUpdated()
+{
+    const auto &items = editor->sharedUiMemoryState.voiceDisplayItems;
+    auto part = editor->selectedPart;
+
+    std::vector<PlayedNote> held;
+    std::array<uint8_t, 128> keys{};
+    auto highlight = (bool)editor->defaultsProvider.getUserDefaultValue(
+        infrastructure::DefaultKeys::highlightTriggeredZones, true);
+    auto showHeld = (bool)editor->defaultsProvider.getUserDefaultValue(
+        infrastructure::DefaultKeys::showHeldNotesInMapping, true);
+    auto now = juce::Time::getMillisecondCounterHiRes();
+    auto maxSeen = lastSeenVoiceCreationId;
+    bool triggered{false};
+
+    for (const auto &v : items)
+    {
+        if (!v.active)
+            continue;
+
+        // the engine may rewrite an item mid-read, so take each field once
+        int64_t key = v.midiNote;
+        int16_t vel = v.velocity;
+        bool gated = v.gated;
+        uint64_t cid = v.voiceCreationId;
+        bool keyOK = key >= 0 && key < 128;
+
+        if (keyOK)
+            keys[key] = (gated || keys[key] == 1) ? 1 : 2;
+
+        // every part advances the mark, or a part switch would flash its older voices
+        auto isNew = cid > lastSeenVoiceCreationId;
+        maxSeen = std::max(maxSeen, cid);
+
+        if (v.part != (size_t)part)
+            continue;
+
+        if (isNew && highlight)
+        {
+            zoneTriggerTimes[{(int32_t)v.part, (int32_t)v.group, (int32_t)v.zone}] = now;
+            triggered = true;
+        }
+
+        if (keyOK && gated && showHeld)
+        {
+            // layered zones on one key share a dot
+            auto p = std::find_if(held.begin(), held.end(),
+                                  [&](const auto &n) { return n.key == key && n.velocity == vel; });
+            if (p == held.end())
+                held.push_back({(int16_t)key, vel});
+        }
+    }
+    lastSeenVoiceCreationId = maxSeen;
+
+    // a released note lingers only for its fade; one pressed again comes back solid
+    auto changed = triggered;
+    for (auto &n : playedNotes)
+    {
+        auto p = std::find_if(held.begin(), held.end(), [&](const auto &h) {
+            return h.key == n.key && h.velocity == n.velocity;
+        });
+        if (p != held.end())
+        {
+            changed = changed || n.releasedAt >= 0;
+            n.releasedAt = -1.0;
+            held.erase(p);
+        }
+        else if (n.releasedAt < 0)
+        {
+            n.releasedAt = now;
+            changed = true;
+        }
+    }
+    changed = changed || !held.empty();
+    playedNotes.insert(playedNotes.end(), held.begin(), held.end());
+    if (changed)
+        repaint();
+
+    // a release keeps the voice count, so the keys need their own check
+    if (keys != keyboardKeyState)
+    {
+        keyboardKeyState = keys;
+        if (display->keyboard)
+            display->keyboard->repaint();
+        if (display->tableKeyboard)
+            display->tableKeyboard->repaint();
+    }
+}
+
+void ZoneLayoutDisplay::animateFades()
+{
+    auto fading =
+        !zoneTriggerTimes.empty() || std::any_of(playedNotes.begin(), playedNotes.end(),
+                                                 [](const auto &n) { return n.releasedAt >= 0; });
+    if (!fading)
+        return;
+
+    auto now = juce::Time::getMillisecondCounterHiRes();
+    for (auto it = zoneTriggerTimes.begin(); it != zoneTriggerTimes.end();)
+    {
+        if (now - it->second > triggerFadeMs)
+            it = zoneTriggerTimes.erase(it);
+        else
+            ++it;
+    }
+    playedNotes.erase(std::remove_if(playedNotes.begin(), playedNotes.end(),
+                                     [&](const auto &n) {
+                                         return n.releasedAt >= 0 &&
+                                                now - n.releasedAt > noteFadeMs;
+                                     }),
+                      playedNotes.end());
+
+    // a fade that just ended still needs the frame which clears it
+    repaint();
+}
 
 std::vector<engine::DropRange> ZoneLayoutDisplay::rootAndRangeForPosition(const juce::Point<int> &p,
                                                                           size_t nEls,
