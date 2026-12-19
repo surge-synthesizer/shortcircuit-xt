@@ -634,6 +634,7 @@ void Group::onGroupMidiChannelSubscriptionChanged()
 
 void Group::onSampleRateChanged()
 {
+    mUILag.setRate(120, blockSize, sampleRate);
     if (getEngine())
     {
         setupOnUnstream(*getEngine());

@@ -260,20 +260,7 @@ inline void updateGroupIndexedMemberValue(
                 for (const auto &[p, g, z] : gs)
                 {
                     auto &grp = eng.getPatch()->getPart(p)->getGroup(g);
-                    auto &dat = (*grp.*m)[idx];
-                    static_assert(
-                        std::is_standard_layout_v<std::remove_reference_t<decltype(dat)>>);
-                    assert(d <= sizeof(dat) - sizeof(v));
-                    assert(d >= 0);
-                    if constexpr (std::is_same_v<VT, float>)
-                    {
-                        // TODO: Group UI Lag
-                        *(VT *)(((uint8_t *)&dat) + d) = v;
-                    }
-                    else
-                    {
-                        *(VT *)(((uint8_t *)&dat) + d) = v;
-                    }
+                    pokeGroupMemberValue<VT>(grp, (*grp.*m)[idx], d, v);
                 }
                 if (onEngineExtra)
                     onEngineExtra(eng, gs);
