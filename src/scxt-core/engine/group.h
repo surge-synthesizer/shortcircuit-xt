@@ -95,10 +95,12 @@ struct Group : MoveableOnly<Group>,
         POLY = 0,
         MONO,
         LEGATO,
-        PIANO // poly, but a restruck key ends that key's voices in the group and starts fresh
+        PIANO,      // poly, but a restruck key ends that key's voices in the group and starts fresh
+        AUTO_LEGATO // legato while a key or the pedal holds the voice, mono otherwise
     };
     DECLARE_ENUM_STRING(PlayMode);
     static bool isPolyphonic(PlayMode pm) { return pm == POLY || pm == PIANO; }
+    static bool isLegatoLike(PlayMode pm) { return pm == LEGATO || pm == AUTO_LEGATO; }
 
     enum NotePriority : int32_t
     {

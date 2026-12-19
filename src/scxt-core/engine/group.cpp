@@ -284,7 +284,7 @@ template <bool OS> void Group::processWithOS(scxt::engine::Engine &e)
         sounding += activeZoneWeakRefs[i]->soundingVoiceCount;
     }
 
-    if (parked > 0 && (sounding == 0 || outputInfo.playMode != PlayMode::LEGATO))
+    if (parked > 0 && (sounding == 0 || !isLegatoLike(outputInfo.playMode)))
     {
         for (int i = 0; i < activeZones; ++i)
         {
@@ -992,6 +992,10 @@ void Group::resetPolyAndPlaymode(engine::Engine &e)
         {
             features |= (uint64_t)Engine::voiceManager_t::MonoPlayModeFeatures::MONO_RETRIGGER;
         }
+        else if (outputInfo.playMode == Group::PlayMode::AUTO_LEGATO)
+        {
+            features |= (uint64_t)Engine::voiceManager_t::MonoPlayModeFeatures::MONO_AUTO_LEGATO;
+        }
         else
         {
             features |= (uint64_t)Engine::voiceManager_t::MonoPlayModeFeatures::MONO_LEGATO;
@@ -1091,6 +1095,8 @@ std::string Group::toStringPlayMode(const PlayMode &m)
         return "l";
     case PIANO:
         return "pn";
+    case AUTO_LEGATO:
+        return "al";
     }
     return "p";
 }
@@ -1098,7 +1104,7 @@ std::string Group::toStringPlayMode(const PlayMode &m)
 Group::PlayMode Group::fromStringPlayMode(const std::string &s)
 {
     static auto inverse = makeEnumInverse<Group::PlayMode, Group::toStringPlayMode>(
-        Group::PlayMode::POLY, Group::PlayMode::PIANO);
+        Group::PlayMode::POLY, Group::PlayMode::AUTO_LEGATO);
     auto p = inverse.find(s);
     if (p == inverse.end())
         return POLY;

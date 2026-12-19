@@ -56,6 +56,8 @@ PlayModeNames playModeNames(playMode_t pm)
         return {"Mono", "MONO"};
     case playMode_t::LEGATO:
         return {"Legato", "LEG"};
+    case playMode_t::AUTO_LEGATO:
+        return {"Auto-Legato", "AUTO"};
     }
     return {"Poly", "POLY"};
 }
@@ -378,7 +380,8 @@ void GroupSettingsCard::showPolyModeMenu()
     p.addSectionHeader("Play Mode");
     p.addSeparator();
 
-    for (auto pm : {playMode_t::POLY, playMode_t::PIANO, playMode_t::MONO, playMode_t::LEGATO})
+    for (auto pm : {playMode_t::POLY, playMode_t::PIANO, playMode_t::MONO, playMode_t::LEGATO,
+                    playMode_t::AUTO_LEGATO})
     {
         p.addItem(playModeNames(pm).menu, true, info.playMode == pm,
                   [w = juce::Component::SafePointer(this), pm]() {
