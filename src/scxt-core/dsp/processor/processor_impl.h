@@ -33,6 +33,7 @@
 #include "configuration.h"
 #include "processor.h"
 #include "engine/memory_pool.h"
+#include "sst/voice-effects/VoiceEffectCore.h"
 
 namespace scxt::dsp::processor
 {
@@ -183,19 +184,27 @@ template <typename T> struct SSTVoiceEffectShim : T
         static_assert(HasMemFn_remapParametersForStreamingVersion<T>::value,
                       "All template processors need a stream change handler");
 
+        // pitch_t only reads back out in an effect that keytracks
+        using pitch_t = sst::voice_effects::core::Pitch<T>;
         static_assert(std::is_same_v<decltype(&T::processStereo),
                                      void (T::*)(const float *const, const float *const, float *,
-                                                 float *, float)>);
+                                                 float *, pitch_t)>);
         if constexpr (HasMemFn_processMonoToMono<T>::value)
         {
             static_assert(std::is_same_v<decltype(&T::processMonoToMono),
-                                         void (T::*)(const float *const, float *, float)>);
+                                         void (T::*)(const float *const, float *, pitch_t)>);
         }
 
         if constexpr (HasMemFn_processMonoToStereo<T>::value)
         {
-            static_assert(std::is_same_v<decltype(&T::processMonoToStereo),
-                                         void (T::*)(const float *const, float *, float *, float)>);
+            static_assert(
+                std::is_same_v<decltype(&T::processMonoToStereo),
+                               void (T::*)(const float *const, float *, float *, pitch_t)>);
+        }
+
+        if constexpr (HasMemFn_initVoiceEffectPitch<T>::value)
+        {
+            static_assert(std::is_same_v<decltype(&T::initVoiceEffectPitch), void (T::*)(pitch_t)>);
         }
     }
 
