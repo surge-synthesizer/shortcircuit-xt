@@ -43,6 +43,7 @@
 #include "sample/sample.h"
 #include <cstdint>
 #include <cstring>
+#include <string>
 #include <vector>
 
 namespace
@@ -584,4 +585,153 @@ TEST_CASE("parse_aiff: survives truncation at every prefix length", "[sample][fu
         s.parse_aiff(f.data(), n);
     }
     SUCCEED();
+}
+
+// AIFC (#2903): the AIFF layout plus a compression code in COMM
+namespace
+{
+void putAifcCOMM(std::vector<uint8_t> &b, uint16_t ch, uint32_t nframes, uint16_t bits,
+                 const char *code)
+{
+    putTag(b, "COMM");
+    putU32BE(b, 18 + 4 + 2); // AIFF fields, code, empty pstring padded to even
+    putU16BE(b, ch);
+    putU32BE(b, nframes);
+    putU16BE(b, bits);
+    b.insert(b.end(), kRate44100, kRate44100 + 10);
+    putTag(b, code);
+    b.push_back(0);
+    b.push_back(0);
+}
+
+std::vector<uint8_t> assembleAifc(const std::vector<uint8_t> &chunks)
+{
+    std::vector<uint8_t> f;
+    putTag(f, "FORM");
+    putU32BE(f, (uint32_t)(4 + chunks.size()));
+    putTag(f, "AIFC");
+    f.insert(f.end(), chunks.begin(), chunks.end());
+    return f;
+}
+
+template <typename T> void putBE(std::vector<uint8_t> &b, T v)
+{
+    uint8_t bytes[sizeof(T)];
+    memcpy(bytes, &v, sizeof(T));
+    for (size_t i = 0; i < sizeof(T); ++i)
+        b.push_back(bytes[sizeof(T) - 1 - i]);
+}
+} // namespace
+
+TEST_CASE("parse_aiff: AIFC with uncompressed audio loads", "[sample][fuzz][aiff]")
+{
+    const int16_t ints[4] = {0x1234, -2, 32767, -32768};
+
+    SECTION("twos is big-endian like AIFF")
+    {
+        std::vector<uint8_t> audio, chunks;
+        for (auto v : ints)
+            putU16BE(audio, (uint16_t)v);
+        putAifcCOMM(chunks, 1, 4, 16, "twos");
+        putAiffSSND(chunks, 0, audio);
+        auto f = assembleAifc(chunks);
+
+        scxt::sample::Sample s;
+        REQUIRE(s.parse_aiff(f.data(), f.size()));
+        REQUIRE(s.bitDepth == scxt::sample::Sample::BD_I16);
+        for (int i = 0; i < 4; ++i)
+            CHECK(s.GetSamplePtrI16(0)[i] == ints[i]);
+    }
+
+    SECTION("sowt is little-endian, stereo interleaved")
+    {
+        std::vector<uint8_t> audio, chunks;
+        for (int fr = 0; fr < 2; ++fr)
+        {
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                auto v = (uint16_t)ints[fr * 2 + ch];
+                audio.push_back(v & 0xFF);
+                audio.push_back(v >> 8);
+            }
+        }
+        putAifcCOMM(chunks, 2, 2, 16, "sowt");
+        putAiffSSND(chunks, 0, audio);
+        auto f = assembleAifc(chunks);
+
+        scxt::sample::Sample s;
+        REQUIRE(s.parse_aiff(f.data(), f.size()));
+        REQUIRE(s.channels == 2);
+        CHECK(s.GetSamplePtrI16(0)[0] == ints[0]);
+        CHECK(s.GetSamplePtrI16(1)[0] == ints[1]);
+        CHECK(s.GetSamplePtrI16(0)[1] == ints[2]);
+        CHECK(s.GetSamplePtrI16(1)[1] == ints[3]);
+    }
+
+    SECTION("fl32 and fl64 are big-endian float")
+    {
+        const double vals[3] = {0.5, -0.25, 0.125};
+        for (auto code : {"fl32", "fl64"})
+        {
+            INFO(code);
+            bool is64 = std::string(code) == "fl64";
+            std::vector<uint8_t> audio, chunks;
+            for (auto v : vals)
+            {
+                if (is64)
+                    putBE<double>(audio, v);
+                else
+                    putBE<float>(audio, (float)v);
+            }
+            putAifcCOMM(chunks, 1, 3, is64 ? 64 : 32, code);
+            putAiffSSND(chunks, 0, audio);
+            auto f = assembleAifc(chunks);
+
+            scxt::sample::Sample s;
+            REQUIRE(s.parse_aiff(f.data(), f.size()));
+            REQUIRE(s.bitDepth == scxt::sample::Sample::BD_F32);
+            for (int i = 0; i < 3; ++i)
+                CHECK(s.GetSamplePtrF32(0)[i] == (float)vals[i]);
+        }
+    }
+}
+
+TEST_CASE("parse_aiff: AIFC that is compressed or has no code is refused", "[sample][fuzz][aiff]")
+{
+    SECTION("ulaw names its compression")
+    {
+        std::vector<uint8_t> chunks;
+        putAifcCOMM(chunks, 1, 4, 8, "ulaw");
+        putAiffSSND(chunks, 0, rampAudio(4));
+        auto f = assembleAifc(chunks);
+
+        scxt::sample::Sample s;
+        REQUIRE(!s.parse_aiff(f.data(), f.size()));
+        CHECK(s.getErrorString().find("'ulaw'") != std::string::npos);
+    }
+
+    SECTION("COMM stops before the compression code")
+    {
+        std::vector<uint8_t> chunks;
+        putAiffCOMM(chunks, 1, 4, 16);
+        putAiffSSND(chunks, 0, rampAudio(8));
+        auto f = assembleAifc(chunks);
+
+        scxt::sample::Sample s;
+        REQUIRE(!s.parse_aiff(f.data(), f.size()));
+    }
+
+    SECTION("survives truncation at every prefix length")
+    {
+        std::vector<uint8_t> chunks;
+        putAifcCOMM(chunks, 2, 24, 16, "sowt");
+        putAiffSSND(chunks, 4, rampAudio(24 * 4));
+        auto f = assembleAifc(chunks);
+        for (size_t n = 1; n <= f.size(); ++n)
+        {
+            scxt::sample::Sample s;
+            s.parse_aiff(f.data(), n);
+        }
+        SUCCEED();
+    }
 }

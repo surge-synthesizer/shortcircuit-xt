@@ -28,6 +28,7 @@
 #include "riff_memfile.h"
 #include <cassert>
 #include <cmath>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -115,10 +116,16 @@ bool Sample::parse_aiff(void *data, size_t filesize)
     int datasize;
     scxt::sample::loaders::RIFFMemFile mf(data, filesize);
     mf.useWaveEndian = false;
+    bool isAIFC{false};
     if (!mf.iff_descend_FORM('AIFF', &datasize))
     {
-        addError("Unable to locate 'AIFF' chunk in file");
-        return false;
+        mf.SeekI(0);
+        if (!mf.iff_descend_FORM('AIFC', &datasize))
+        {
+            addError("Unable to locate 'AIFF' or 'AIFC' form in file");
+            return false;
+        }
+        isAIFC = true;
     }
     off_t wr = mf.TellI();
 
@@ -144,6 +151,46 @@ bool Sample::parse_aiff(void *data, size_t filesize)
     int bitdepth = sst::basic_blocks::mechanics::swap_endian_16(cc.sampleSize);
     // depths like 12 bit are stored left-justified in the next whole byte
     int bytesPerSample = (bitdepth + 7) / 8;
+
+    enum class Encoding
+    {
+        INT_BE,
+        INT_LE,
+        FLOAT_BE
+    } encoding{Encoding::INT_BE};
+    if (isAIFC)
+    {
+        char compression[4];
+        if (datasize < (int)(sizeof(cc) + 4) || !mf.Read(compression, 4))
+        {
+            addError("AIFC 'COMM' chunk has no compression type");
+            return false;
+        }
+        auto code = std::string(compression, 4);
+        if (code == "NONE" || code == "twos")
+        {
+            encoding = Encoding::INT_BE;
+        }
+        else if (code == "sowt")
+        {
+            encoding = Encoding::INT_LE;
+        }
+        else if (code == "fl32" || code == "FL32")
+        {
+            encoding = Encoding::FLOAT_BE;
+            bytesPerSample = 4;
+        }
+        else if (code == "fl64" || code == "FL64")
+        {
+            encoding = Encoding::FLOAT_BE;
+            bytesPerSample = 8;
+        }
+        else
+        {
+            addError("AIFC compression '" + code + "' is not supported");
+            return false;
+        }
+    }
 
     // load sample data
     mf.SeekI(wr);
@@ -191,45 +238,33 @@ bool Sample::parse_aiff(void *data, size_t filesize)
         return false;
     }
 
-    if (bytesPerSample == 4)
+    using loader_t = bool (Sample::*)(int, void *, unsigned int, unsigned int);
+    loader_t loader{nullptr};
+    switch (encoding)
     {
-        if (channels == 2)
-        {
-            load_data_i32BE(0, loaddata, nsamples, 8);
-            load_data_i32BE(1, loaddata + 4, nsamples, 8);
-        }
-        else
-            load_data_i32BE(0, loaddata, nsamples, 4);
+    case Encoding::INT_BE:
+        loader = bytesPerSample == 1   ? &Sample::load_data_i8
+                 : bytesPerSample == 2 ? &Sample::load_data_i16BE
+                 : bytesPerSample == 3 ? &Sample::load_data_i24BE
+                 : bytesPerSample == 4 ? &Sample::load_data_i32BE
+                                       : nullptr;
+        break;
+    case Encoding::INT_LE:
+        loader = bytesPerSample == 1   ? &Sample::load_data_i8
+                 : bytesPerSample == 2 ? &Sample::load_data_i16
+                 : bytesPerSample == 3 ? &Sample::load_data_i24
+                 : bytesPerSample == 4 ? &Sample::load_data_i32
+                                       : nullptr;
+        break;
+    case Encoding::FLOAT_BE:
+        loader = bytesPerSample == 4 ? &Sample::load_data_f32BE : &Sample::load_data_f64BE;
+        break;
     }
-    else if (bytesPerSample == 3)
+
+    if (loader)
     {
-        if (channels == 2)
-        {
-            load_data_i24BE(0, loaddata, nsamples, 6);
-            load_data_i24BE(1, loaddata + 3, nsamples, 6);
-        }
-        else
-            load_data_i24BE(0, loaddata, nsamples, 3);
-    }
-    else if (bytesPerSample == 2)
-    {
-        if (channels == 2)
-        {
-            load_data_i16BE(0, loaddata, nsamples, 4);
-            load_data_i16BE(1, loaddata + 2, nsamples, 4);
-        }
-        else
-            load_data_i16BE(0, loaddata, nsamples, 2);
-    }
-    else if (bytesPerSample == 1)
-    {
-        if (channels == 2)
-        {
-            load_data_i8(0, loaddata, nsamples, 2);
-            load_data_i8(1, loaddata + 1, nsamples, 2);
-        }
-        else
-            load_data_i8(0, loaddata, nsamples, 1);
+        for (int c = 0; c < channels; ++c)
+            (this->*loader)(c, loaddata + c * bytesPerSample, nsamples, bytesPerFrame);
     }
 
     this->sample_loaded = (sampleData[0] != 0);

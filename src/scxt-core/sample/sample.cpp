@@ -49,6 +49,15 @@ template <typename T> static T readUnalignedSampleValue(const void *p)
     return r;
 }
 
+template <typename T> static T readBigEndianSampleValue(const void *p)
+{
+    auto *src = (const unsigned char *)p;
+    unsigned char bytes[sizeof(T)];
+    for (size_t i = 0; i < sizeof(T); ++i)
+        bytes[i] = src[sizeof(T) - 1 - i];
+    return readUnalignedSampleValue<T>(bytes);
+}
+
 Sample::~Sample()
 {
     if (sampleData[0])
@@ -155,7 +164,8 @@ bool Sample::loadFile(const fs::path &path)
             addError("Unable to parse Opus");
         }
     }
-    else if (extensionMatches(path, ".aif") || extensionMatches(path, ".aiff"))
+    else if (extensionMatches(path, ".aif") || extensionMatches(path, ".aiff") ||
+             extensionMatches(path, ".aifc"))
     {
         auto fmv = std::make_unique<infrastructure::FileMapView>(path);
         auto data = fmv->data();
@@ -364,7 +374,8 @@ bool Sample::loadFromSCXTMonolithData(const fs::path &path, RIFF::File *f, int s
             addError("Unable to parse embedded wav");
         return res;
     }
-    else if (extensionMatches(fnP, ".aif") || extensionMatches(fnP, ".aiff"))
+    else if (extensionMatches(fnP, ".aif") || extensionMatches(fnP, ".aiff") ||
+             extensionMatches(fnP, ".aifc"))
     {
         auto res = parse_aiff(dat.data.data(), dat.data.size());
         if (!res)
@@ -609,6 +620,30 @@ bool Sample::load_data_f64(int channel, void *data, unsigned int samplesize, uns
     return true;
 }
 
+bool Sample::load_data_f32BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
+{
+    allocateF32(channel, samplesize);
+    float *sampledata = GetSamplePtrF32(channel);
+
+    for (int i = 0; i < samplesize; i++)
+    {
+        sampledata[i] = readBigEndianSampleValue<float>((char *)data + i * stride);
+    }
+    return true;
+}
+
+bool Sample::load_data_f64BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
+{
+    allocateF32(channel, samplesize);
+    float *sampledata = GetSamplePtrF32(channel);
+
+    for (int i = 0; i < samplesize; i++)
+    {
+        sampledata[i] = (float)readBigEndianSampleValue<double>((char *)data + i * stride);
+    }
+    return true;
+}
+
 bool Sample::SetMeta(unsigned int Channels, unsigned int SampleRate, unsigned int SampleLength)
 {
     if (Channels > 2)
@@ -799,7 +834,8 @@ Sample::SourceType Sample::sourceTypeFromPath(const fs::path &path)
         return SourceType::MP3_FILE;
     if (extensionMatches(path, ".opus"))
         return SourceType::OPUS_FILE;
-    if (extensionMatches(path, ".aif") || extensionMatches(path, ".aiff"))
+    if (extensionMatches(path, ".aif") || extensionMatches(path, ".aiff") ||
+        extensionMatches(path, ".aifc"))
         return SourceType::AIFF_FILE;
     if (extensionMatches(path, ".multisample"))
         return SourceType::MULTISAMPLE_FILE;
