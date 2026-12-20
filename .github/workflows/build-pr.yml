@@ -20,14 +20,14 @@ jobs:
             runTests: false
             clapValidate: false
 
-            #- name: "windows clang VST3"
-            #  os: windows-2022
-            #  target: scxt_clapfirst_vst3
-            # LLVM
-            # cmakeConfig: -GNinja -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_C_COMPILER=clang
-          #  cmakeConfig: -G"Visual Studio 17 2022" -A x64 -TClangCL
-          #  runTests: false
-          #  clapValidate: false
+          # same config as the windows-x64 release build; no unity, so include gaps show
+          - name: "windows x64 release (clang-cl)"
+            buildType: Release
+            os: windows-2022
+            target: shortcircuit-products
+            cmakeConfig: -G"Visual Studio 17 2022" -A x64 -TClangCL
+            runTests: false
+            clapValidate: false
 
           - name: "windows arm64ec"
             os: windows-2022

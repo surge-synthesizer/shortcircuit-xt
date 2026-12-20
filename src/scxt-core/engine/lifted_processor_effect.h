@@ -29,6 +29,7 @@
 #define SCXT_SRC_SCXT_CORE_ENGINE_LIFTED_PROCESSOR_EFFECT_H
 
 #include <array>
+#include <cmath>
 #include <cstdint>
 
 #include <sst/basic-blocks/dsp/BlockInterpolators.h>
