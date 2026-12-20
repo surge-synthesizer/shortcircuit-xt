@@ -168,20 +168,23 @@ TEST_CASE("Group settings menus span the selection", "[group-settings]")
     {
         using grp_t = scxt::engine::Group;
         ThreeGroups f;
-        f.send(cmsg::UpdateGroupOutputInt32TValue(
-            {OI_OFF(glideFrom), (int32_t)grp_t::GLIDE_FROM_SOUNDING}));
+        f.send(cmsg::UpdateGroupOutputBoolValue({OI_OFF(glideFromRelease), true}));
+        f.send(cmsg::UpdateGroupOutputBoolValue({OI_OFF(glideWhileGated), false}));
 
         for (int g = 0; g < 3; ++g)
         {
             INFO("group " << g);
-            REQUIRE(f.info(g).glideFrom == grp_t::GLIDE_FROM_SOUNDING);
+            REQUIRE(f.info(g).glideFromRelease);
+            REQUIRE_FALSE(f.info(g).glideWhileGated);
         }
 
+        f.sendUndo();
         f.sendUndo();
         for (int g = 0; g < 3; ++g)
         {
             INFO("group " << g);
-            REQUIRE(f.info(g).glideFrom == grp_t::GLIDE_FROM_GATED);
+            REQUIRE_FALSE(f.info(g).glideFromRelease);
+            REQUIRE(f.info(g).glideWhileGated);
         }
     }
 

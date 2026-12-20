@@ -456,16 +456,20 @@ void GroupSettingsCard::showGlideRateModeMenu()
                   w->sendSingleToSerialization<int32Msg_t>(w->info, w->info.glideRateMode);
               });
     p.addSeparator();
-    auto fingered = info.glideFrom == engine::Group::GLIDE_FROM_GATED;
-    p.addItem("Fingered Portamento", true, fingered,
-              [w = juce::Component::SafePointer(this), fingered]() {
-                  if (!w)
-                      return;
-                  w->info.glideFrom = fingered ? engine::Group::GLIDE_FROM_SOUNDING
-                                               : engine::Group::GLIDE_FROM_GATED;
-                  w->rebuildFromInfo();
-                  w->sendSingleToSerialization<int32Msg_t>(w->info, w->info.glideFrom);
-              });
+    p.addSectionHeader("Glide When");
+    using oi_t = engine::Group::GroupOutputInfo;
+    auto addGlideWhen = [&p, this](const std::string &label, bool oi_t::*field) {
+        p.addItem(label, true, info.*field, [w = juce::Component::SafePointer(this), field]() {
+            if (!w)
+                return;
+            w->info.*field = !(w->info.*field);
+            w->rebuildFromInfo();
+            w->sendSingleToSerialization<boolMsg_t>(w->info, w->info.*field);
+        });
+    };
+    addGlideWhen("From Silence", &oi_t::glideFromSilence);
+    addGlideWhen("While Gated", &oi_t::glideWhileGated);
+    addGlideWhen("From Release", &oi_t::glideFromRelease);
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
 

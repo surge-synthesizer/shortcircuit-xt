@@ -89,6 +89,11 @@ void Voice::setSampleIndex(int8_t idx)
 
 void Voice::cleanupVoice()
 {
+    if (auto *g = zone->parentGroup)
+    {
+        g->lastEndedTunedKey = currentTunedKey();
+        g->hasLastEndedTunedKey = true;
+    }
     zone->removeVoice(this);
     zone = nullptr;
     isVoiceAssigned = false;

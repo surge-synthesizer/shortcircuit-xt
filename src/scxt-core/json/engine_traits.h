@@ -546,8 +546,6 @@ SC_STREAMDEF(scxt::engine::GroupTriggerConditions, SC_FROM({
 
 STREAM_ENUM(engine::Group::GlideRateMode, engine::Group::toStringGlideRateMode,
             engine::Group::fromStringGlideRateMode);
-STREAM_ENUM(engine::Group::GlideFrom, engine::Group::toStringGlideFrom,
-            engine::Group::fromStringGlideFrom);
 STREAM_ENUM(engine::Group::PlayMode, engine::Group::toStringPlayMode,
             engine::Group::fromStringPlayMode);
 STREAM_ENUM(engine::Group::NotePriority, engine::Group::toStringNotePriority,
@@ -576,7 +574,9 @@ SC_STREAMDEF(scxt::engine::Group::GroupOutputInfo, SC_FROM({
                       {"pbd", t.pbDown},
                       {"glt", t.glideTime},
                       {"grm", t.glideRateMode},
-                      {"glf", t.glideFrom},
+                      {"gfs", t.glideFromSilence},
+                      {"gwg", t.glideWhileGated},
+                      {"gfr", t.glideFromRelease},
                       {"pm", t.playMode},
                       {"np", t.notePriority},
                       {"excg", t.exclusiveGroup}};
@@ -620,12 +620,24 @@ SC_STREAMDEF(scxt::engine::Group::GroupOutputInfo, SC_FROM({
 
                  findOrSet(v, "glt", 0.f, result.glideTime);
                  findIf(v, "grm", result.glideRateMode);
-                 // sessions from before the choice always glided from the sounding voice
-                 findOrSet(v, "glf",
-                           SC_UNSTREAMING_FROM_PRIOR_TO(0x2026'10'04)
-                               ? engine::Group::GlideFrom::GLIDE_FROM_SOUNDING
-                               : engine::Group::GlideFrom::GLIDE_FROM_GATED,
-                           result.glideFrom);
+                 if (v.find("gwg"))
+                 {
+                     findOrSet(v, "gfs", false, result.glideFromSilence);
+                     findOrSet(v, "gwg", true, result.glideWhileGated);
+                     findOrSet(v, "gfr", false, result.glideFromRelease);
+                 }
+                 else
+                 {
+                     // "g" was fingered portamento; "s", and sessions before it, also glided
+                     // from release but never from silence
+                     std::string glf{SC_UNSTREAMING_FROM_PRIOR_TO(0x2026'10'04) ? "s" : "g"};
+                     // the old enum streamed as {"e": "g"}
+                     if (auto *glfv = v.find("glf"))
+                         findIf(*glfv, "e", glf);
+                     result.glideFromSilence = false;
+                     result.glideWhileGated = true;
+                     result.glideFromRelease = glf == "s";
+                 }
                  findOrSet(v, "pm", engine::Group::PlayMode::POLY, result.playMode);
                  findOrSet(v, "np", engine::Group::NotePriority::LATEST, result.notePriority);
                  findOrSet(v, "excg", 0, result.exclusiveGroup);

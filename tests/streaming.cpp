@@ -531,44 +531,66 @@ TEST_CASE("Group trigger conjunctions are normalized out of older patches")
 // TODO: Add test for Patch streaming
 // TODO: Add test for Engine streaming and Sample Library
 
-TEST_CASE("Old sessions glide from the sounding voice", "[glide]")
+TEST_CASE("Glide when streams and maps the old glide from setting", "[glide]")
 {
     using grp_t = scxt::engine::Group;
 
-    grp_t::GroupOutputInfo fresh;
-    REQUIRE(fresh.glideFrom == grp_t::GLIDE_FROM_GATED);
+    auto requireWhen = [](const grp_t::GroupOutputInfo &o, bool silence, bool gated, bool release) {
+        REQUIRE(o.glideFromSilence == silence);
+        REQUIRE(o.glideWhileGated == gated);
+        REQUIRE(o.glideFromRelease == release);
+    };
 
-    // a stream from before the choice existed has no key for it
-    auto val = scxt::json::scxt_value(fresh);
-    val.get_object().erase("glf");
-    auto old = tao::json::to_string(val);
+    // a stream with the old two way key in place of the three bits
+    auto withOldKey = [](const std::string &glf) {
+        auto val = scxt::json::scxt_value(grp_t::GroupOutputInfo{});
+        auto &o = val.get_object();
+        o.erase("gfs");
+        o.erase("gwg");
+        o.erase("gfr");
+        if (!glf.empty())
+            o["glf"] = decltype(val)({{"e", glf}});
+        return tao::json::to_string(val);
+    };
 
-    SECTION("An old session keeps gliding from the sounding voice")
+    SECTION("A session from before glide from glides while gated and from release")
     {
         scxt::engine::Engine::UnstreamGuard sg(0x2026'09'28);
         grp_t::GroupOutputInfo o;
-        testUnstream(old, o);
-        REQUIRE(o.glideFrom == grp_t::GLIDE_FROM_SOUNDING);
+        testUnstream(withOldKey(""), o);
+        requireWhen(o, false, true, true);
     }
 
-    SECTION("A current stream without the key takes the new default")
+    SECTION("Fingered portamento becomes while gated alone")
+    {
+        scxt::engine::Engine::UnstreamGuard sg(0x2026'10'20);
+        grp_t::GroupOutputInfo o;
+        o.glideFromSilence = o.glideFromRelease = true;
+        testUnstream(withOldKey("g"), o);
+        requireWhen(o, false, true, false);
+    }
+
+    SECTION("Glide from sounding becomes while gated and from release")
+    {
+        scxt::engine::Engine::UnstreamGuard sg(0x2026'10'20);
+        grp_t::GroupOutputInfo o;
+        o.glideFromSilence = true;
+        testUnstream(withOldKey("s"), o);
+        requireWhen(o, false, true, true);
+    }
+
+    SECTION("Every combination round trips")
     {
         scxt::engine::Engine::UnstreamGuard sg(scxt::currentStreamingVersion);
-        grp_t::GroupOutputInfo o;
-        o.glideFrom = grp_t::GLIDE_FROM_SOUNDING;
-        testUnstream(old, o);
-        REQUIRE(o.glideFrom == grp_t::GLIDE_FROM_GATED);
-    }
-
-    SECTION("Both settings round trip")
-    {
-        scxt::engine::Engine::UnstreamGuard sg(0x2026'09'28);
-        for (auto gf : {grp_t::GLIDE_FROM_GATED, grp_t::GLIDE_FROM_SOUNDING})
+        for (int bits = 0; bits < 8; ++bits)
         {
+            INFO("bits " << bits);
             grp_t::GroupOutputInfo in, out;
-            in.glideFrom = gf;
+            in.glideFromSilence = bits & 1;
+            in.glideWhileGated = bits & 2;
+            in.glideFromRelease = bits & 4;
             testUnstream(testStream(in), out);
-            REQUIRE(out.glideFrom == gf);
+            requireWhen(out, in.glideFromSilence, in.glideWhileGated, in.glideFromRelease);
         }
     }
 }

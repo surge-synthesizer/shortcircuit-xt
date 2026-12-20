@@ -156,6 +156,13 @@ struct alignas(16) Voice : MoveableOnly<Voice>,
         inGlide = true;
     }
 
+    // where this voice sounds in tuned key space, part way through any glide
+    float currentTunedKey() const
+    {
+        return key + retuningForKeyAtAttack +
+               (inGlide ? glideSemitones * (1.f - glideProgress) : 0.f);
+    }
+
     void cancelGlide()
     {
         inGlide = false;
