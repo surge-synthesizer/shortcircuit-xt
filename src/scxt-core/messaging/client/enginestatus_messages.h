@@ -62,6 +62,7 @@ inline void unstreamEngineStateOnSerial(std::shared_ptr<const std::string> paylo
         {
             e.immediatelyTerminateAllVoices();
             scxt::json::unstreamEngineState(e, *payload);
+            e.applyInitialMidiCCValues();
             return true;
         }
         catch (std::exception &err)

@@ -1012,6 +1012,8 @@ struct Engine : MoveableOnly<Engine>, SampleRateSupport
     void notifyKeySwitchStateChanged(int16_t part);
 
     void clearAll(bool purgeSamples = true);
+    // only loads call this; undo and edits leave live ccs alone
+    void applyInitialMidiCCValues();
 
     struct EngineStatusMessage
     {

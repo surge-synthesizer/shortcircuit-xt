@@ -1481,11 +1481,10 @@ bool importSFZ(const fs::path &f, engine::Engine &e)
                 }
                 else if (auto initialCC = parseSetCC(oc.name, oc.value); initialCC.has_value())
                 {
-                    // Starting CC values (set_ccN 0..127; set_hdccN and its deprecated
-                    // alias set_realccN 0..1), so CC-driven levels and filters begin where
-                    // the instrument expects. The part keeps them until the host sends that
-                    // CC; they are runtime state and are not saved with the patch.
-                    ctx.getPart().midiCCValues[initialCC->first] = initialCC->second;
+                    // saved with the part, so cc-driven sounds start where the sfz expects
+                    auto &part = ctx.getPart();
+                    part.initialMidiCCValues[initialCC->first] = initialCC->second;
+                    part.midiCCValues[initialCC->first] = initialCC->second;
                 }
                 else
                 {

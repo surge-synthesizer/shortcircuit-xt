@@ -486,6 +486,7 @@ inline void clearPart(const int p, engine::Engine &engine, MessageController &co
                 e.getMessageController()->sendItemForDeletion(
                     groupToFree, audio::AudioToSerialization::ToBeDeleted::engine_Group);
             }
+            part->clearInitialMidiCCValues();
         },
         [pt = p](auto &engine) {
             // no unreferenced-sample purge; undoing the clear needs them resident
@@ -788,6 +789,7 @@ inline void doActivateNextPart(engine::Engine &engine, messaging::MessageControl
                 if (!pt->configuration.active)
                 {
                     pt->clearGroups();
+                    pt->clearInitialMidiCCValues();
                     pt->configuration.active = true;
                     break;
                 }
@@ -826,6 +828,7 @@ inline void doDeactivatePart(int part, engine::Engine &engine, messaging::Messag
             if (!anySel)
             {
                 e.getPatch()->getPart(0)->clearGroups();
+                e.getPatch()->getPart(0)->clearInitialMidiCCValues();
                 e.getPatch()->getPart(0)->configuration.active = true;
             }
         },
