@@ -71,6 +71,7 @@ struct Part : MoveableOnly<Part>, SampleRateSupport
 
         names.setName(PartNames::defaultName);
         std::fill(groupChannelMask.begin(), groupChannelMask.end(), false);
+        clearInitialMidiCCValues();
     }
     virtual ~Part() = default;
 
@@ -209,6 +210,14 @@ struct Part : MoveableOnly<Part>, SampleRateSupport
     size_t silenceTime{0}, silenceMax{0};
 
     std::array<float, 128> midiCCValues{}; // 0 .. 1 so the 128 taken out
+
+    // streamed starting cc values, like sfz set_ccN; only a load copies them to midiCCValues
+    static constexpr float unsetInitialMidiCC{-1.f};
+    std::array<float, 128> initialMidiCCValues{};
+    bool hasInitialMidiCCValues() const;
+    void clearInitialMidiCCValues() { initialMidiCCValues.fill(unsetInitialMidiCC); }
+    void applyInitialMidiCCValues();
+
     float channelAT{0.f};
     float pitchBendValue{0.f}; // -1..1 so the 8192 taken out
 

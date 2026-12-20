@@ -86,6 +86,7 @@ add_executable(scxt-test
 		browser_db_tests.cpp
 		ram_usage_tests.cpp
 		group_settings_selection_tests.cpp
+		initial_midi_cc_tests.cpp
 )
 
 target_compile_definitions(scxt-test PRIVATE

@@ -2153,6 +2153,12 @@ void Engine::clearAll(bool alsoPurge)
         sampleManager->purgeUnreferencedSamples();
 }
 
+void Engine::applyInitialMidiCCValues()
+{
+    for (auto &part : *patch)
+        part->applyInitialMidiCCValues();
+}
+
 void Engine::sendPartNamesToClient(int16_t part) const
 {
     if (part < 0 || part >= numParts)

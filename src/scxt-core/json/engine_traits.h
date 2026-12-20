@@ -370,6 +370,14 @@ SC_STREAMDEF(
              {"groups", from.getGroups()},
              {"macros", from.macros},
              {"partEffectStorage", from.partEffectStorage}};
+        if (from.hasInitialMidiCCValues())
+        {
+            std::vector<std::pair<int, float>> imcc;
+            for (int cc = 0; cc < (int)from.initialMidiCCValues.size(); ++cc)
+                if (from.initialMidiCCValues[cc] >= 0.f)
+                    imcc.emplace_back(cc, from.initialMidiCCValues[cc]);
+            addToObject<val_t>(v, "imcc", imcc);
+        }
         if (SC_STREAMING_FOR_PART)
         {
             addToObject<val_t>(v, "streamingVersion", currentStreamingVersion);
@@ -436,6 +444,14 @@ SC_STREAMDEF(
 
         part.partEffectStorage = {};
         findIf(v, "partEffectStorage", part.partEffectStorage);
+
+        // the live midiCCValues are left to the load paths, so undo never moves them
+        part.clearInitialMidiCCValues();
+        std::vector<std::pair<int, float>> imcc;
+        findIf(v, "imcc", imcc);
+        for (const auto &[cc, val] : imcc)
+            if (cc >= 0 && cc < (int)part.initialMidiCCValues.size())
+                part.initialMidiCCValues[cc] = std::clamp(val, 0.f, 1.f);
 
         // groups need an engine to live in, and bring samples with them
         if (SC_STREAMING_FOR_STRUCTURE)

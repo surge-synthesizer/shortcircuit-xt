@@ -149,6 +149,7 @@ struct PartsStateItem : public UndoableItem
         bool active{false};
         // deactivating a slot blanks its name, so the undo has to carry it
         engine::Part::PartNames names;
+        std::array<float, 128> initialMidiCCValues{};
         std::vector<std::string> groupsJSON;
     };
     std::vector<Entry> parts;

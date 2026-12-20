@@ -1149,6 +1149,7 @@ static void unstreamMultiPayload(scxt::engine::Engine &engine, const std::string
         sm.setMonolithBinaryIndex(multiPath, monolithBinaryIndex);
         engine.immediatelyTerminateAllVoices();
         scxt::json::unstreamEngineState(engine, payload, true);
+        engine.applyInitialMidiCCValues();
         sm.clearReparenting();
         sm.clearMonolithBinaryIndex();
         sm.purgeUnreferencedSamples();
@@ -1182,6 +1183,7 @@ static void unstreamPartPayload(scxt::engine::Engine &engine, int part, const st
             scxt::json::unstreamPartFromMultiState(engine, part, fromMultiPart, payload, true);
         else
             scxt::json::unstreamPartState(engine, part, payload, true);
+        engine.getPatch()->getPart(part)->applyInitialMidiCCValues();
         smgr.clearReparenting();
         smgr.purgeUnreferencedSamples();
         smgr.clearMonolithBinaryIndex();

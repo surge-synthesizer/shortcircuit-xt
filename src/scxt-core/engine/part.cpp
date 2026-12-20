@@ -173,6 +173,21 @@ void Part::reconfigureGroupSolo()
         g->mutedDueToSoloAway = anySolo && !g->outputInfo.soloed;
 }
 
+bool Part::hasInitialMidiCCValues() const
+{
+    for (auto v : initialMidiCCValues)
+        if (v >= 0.f)
+            return true;
+    return false;
+}
+
+void Part::applyInitialMidiCCValues()
+{
+    for (size_t cc = 0; cc < initialMidiCCValues.size(); ++cc)
+        if (initialMidiCCValues[cc] >= 0.f)
+            midiCCValues[cc] = initialMidiCCValues[cc];
+}
+
 bool Part::isActive()
 {
     if (!configuration.active)

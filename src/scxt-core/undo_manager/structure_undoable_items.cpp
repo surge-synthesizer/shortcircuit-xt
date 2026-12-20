@@ -486,6 +486,7 @@ void PartsStateItem::store(engine::Engine &e, const std::vector<int16_t> &whichP
         auto &partO = e.getPatch()->getPart(pt);
         ent.active = partO->configuration.active;
         ent.names = partO->names;
+        ent.initialMidiCCValues = partO->initialMidiCCValues;
         for (const auto &g : *partO)
         {
             auto jv = json::scxt_value(*g);
@@ -511,6 +512,7 @@ void PartsStateItem::restore(engine::Engine &e)
             }
             partO->configuration.active = ent.active;
             partO->names = ent.names;
+            partO->initialMidiCCValues = ent.initialMidiCCValues;
             e.sendPartNamesToClient(ent.part);
         }
         e.onPartConfigurationUpdated();
