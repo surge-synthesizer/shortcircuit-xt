@@ -476,6 +476,71 @@ TEST_CASE("parse_aiff: INST loop referencing an absent marker reads a defined va
     CHECK(s.meta.loop_end == 1); // absent marker → 0, code stores +1
 }
 
+TEST_CASE("parse_aiff: INST loop finds its markers by id, not by slot", "[sample][fuzz][aiff]")
+{
+    // shaped like the Yamaha CS-20M set (#2904): markers numbered from 1, loop on the last
+    auto build = [](const std::vector<std::pair<uint16_t, uint32_t>> &marks, uint16_t loopStartId,
+                    uint16_t loopEndId) {
+        std::vector<uint8_t> chunks;
+        putAiffCOMM(chunks, 1, 64, 16);
+        putAiffSSND(chunks, 0, rampAudio(64 * 2));
+
+        std::vector<uint8_t> mark;
+        putU16BE(mark, (uint16_t)marks.size());
+        for (auto &[id, pos] : marks)
+        {
+            putU16BE(mark, id);
+            putU32BE(mark, pos);
+            // pstring "Mrk"; 1 + 3 bytes needs no pad
+            const char name[] = "\x03Mrk";
+            mark.insert(mark.end(), name, name + 4);
+        }
+        putTag(chunks, "MARK");
+        putU32BE(chunks, (uint32_t)mark.size());
+        chunks.insert(chunks.end(), mark.begin(), mark.end());
+
+        std::vector<uint8_t> inst;
+        for (int i = 0; i < 6; ++i)
+            inst.push_back(0);
+        putU16BE(inst, 0);
+        putU16BE(inst, 1); // sustain loop, forward
+        putU16BE(inst, loopStartId);
+        putU16BE(inst, loopEndId);
+        putU16BE(inst, 0);
+        putU16BE(inst, 0);
+        putU16BE(inst, 0);
+        putTag(chunks, "INST");
+        putU32BE(chunks, (uint32_t)inst.size());
+        chunks.insert(chunks.end(), inst.begin(), inst.end());
+        return assembleAiff(chunks);
+    };
+
+    SECTION("ids 1 to 4, loop on the last two")
+    {
+        auto f = build({{1, 0}, {2, 64}, {3, 10}, {4, 20}}, 3, 4);
+        scxt::sample::Sample s;
+        REQUIRE(s.parse_aiff(f.data(), f.size()));
+        REQUIRE(s.meta.loop_present);
+        CHECK(s.meta.loop_start == 10);
+        CHECK(s.meta.loop_end == 21);
+
+        REQUIRE(s.meta.n_slices == 4);
+        CHECK(s.meta.slice_start[0] == 0);
+        CHECK(s.meta.slice_start[1] == 64);
+        CHECK(s.meta.slice_start[2] == 10);
+        CHECK(s.meta.slice_start[3] == 20);
+    }
+
+    SECTION("sparse ids out of order")
+    {
+        auto f = build({{42, 30}, {7, 5}}, 7, 42);
+        scxt::sample::Sample s;
+        REQUIRE(s.parse_aiff(f.data(), f.size()));
+        CHECK(s.meta.loop_start == 5);
+        CHECK(s.meta.loop_end == 31);
+    }
+}
+
 TEST_CASE("parse_aiff: survives truncation at every prefix length", "[sample][fuzz][aiff]")
 {
     // Full AIFF (COMM + SSND + MARK + INST) parsed at every prefix length. Under

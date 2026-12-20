@@ -28,6 +28,8 @@
 #include "riff_memfile.h"
 #include <cassert>
 #include <cmath>
+#include <utility>
+#include <vector>
 
 #include "sample/sample.h"
 
@@ -239,6 +241,9 @@ bool Sample::parse_aiff(void *data, size_t filesize)
         return false;
     }
 
+    // marker ids are arbitrary, often 1 based, so loops resolve by id not slot
+    std::vector<std::pair<uint16_t, uint32_t>> markers;
+
     // read MARK chunk
     mf.SeekI(wr);
     if (mf.iff_descend('MARK', &datasize))
@@ -267,12 +272,11 @@ bool Sample::parse_aiff(void *data, size_t filesize)
                     break;
                 if (!mf.SkipPSTRING())
                     break;
-                uint16_t id = sst::basic_blocks::mechanics::swap_endian_16(marker.id);
-                if (id < markercount)
-                {
-                    meta.slice_start[id] = sst::basic_blocks::mechanics::swap_endian_32(marker.pos);
-                    meta.slice_end[id] = sst::basic_blocks::mechanics::swap_endian_32(marker.pos);
-                }
+                auto id = sst::basic_blocks::mechanics::swap_endian_16(marker.id);
+                auto pos = sst::basic_blocks::mechanics::swap_endian_32(marker.pos);
+                meta.slice_start[i] = (int)pos;
+                meta.slice_end[i] = (int)pos;
+                markers.emplace_back(id, pos);
             }
         }
     }
@@ -309,12 +313,15 @@ bool Sample::parse_aiff(void *data, size_t filesize)
                     meta.playmode = pm_forward_loop;
                 meta.loop_present = true;
                 meta.playmode_present = true;
-                if (INST.sustainLoop.marker_start < meta.n_slices)
-                    meta.loop_start = meta.slice_start[INST.sustainLoop.marker_start];
-                if (INST.sustainLoop.marker_end < meta.n_slices)
-                    meta.loop_end =
-                        meta.slice_start[INST.sustainLoop.marker_end] +
-                        1; // SC wants the loop end point to be the first sample AFTER the loop
+                auto markerPos = [&markers](uint16_t id) -> uint32_t {
+                    for (auto &[mid, pos] : markers)
+                        if (mid == id)
+                            return pos;
+                    return 0;
+                };
+                meta.loop_start = markerPos(INST.sustainLoop.marker_start);
+                // SC wants the loop end point to be the first sample AFTER the loop
+                meta.loop_end = markerPos(INST.sustainLoop.marker_end) + 1;
             }
         }
     }
