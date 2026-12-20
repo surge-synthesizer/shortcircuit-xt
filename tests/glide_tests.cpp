@@ -334,17 +334,30 @@ TEST_CASE("Mono glide on release moves every layered voice", "[glide]")
 
 namespace
 {
-/*
- * Play 60 and let it go, then play 72 while 60 is still in its release tail. That prior
- * voice is sounding but not gated, which is where the glide-from setting decides.
- */
-scxt::voice::Voice *playOverReleasedVoice(GlideFixture &f, scxt::engine::Group::PlayMode pm,
-                                          scxt::engine::Group::GlideFrom gf)
+using grp_t = scxt::engine::Group;
+
+struct GlideWhen
+{
+    bool silence, gated, release;
+};
+
+void setupGlideWhen(GlideFixture &f, grp_t::PlayMode pm, GlideWhen gw)
 {
     f.setMonoWithGlide(SLOW_GLIDE);
     f.group->outputInfo.playMode = pm;
-    f.group->outputInfo.glideFrom = gf;
+    f.group->outputInfo.glideFromSilence = gw.silence;
+    f.group->outputInfo.glideWhileGated = gw.gated;
+    f.group->outputInfo.glideFromRelease = gw.release;
     f.group->resetPolyAndPlaymode(*f.eng);
+}
+
+/*
+ * Play 60 and let it go, then play 72 while 60 is still in its release tail. That prior
+ * voice is sounding but not gated, which is where glide from release decides.
+ */
+scxt::voice::Voice *playOverReleasedVoice(GlideFixture &f, grp_t::PlayMode pm, GlideWhen gw)
+{
+    setupGlideWhen(f, pm, gw);
 
     f.noteOn(60);
     f.runBlocks(20);
@@ -361,67 +374,215 @@ scxt::voice::Voice *playOverReleasedVoice(GlideFixture &f, scxt::engine::Group::
     REQUIRE(v != nullptr);
     return v;
 }
+
+// play 72 with 60 still held
+scxt::voice::Voice *playOverHeldVoice(GlideFixture &f, grp_t::PlayMode pm, GlideWhen gw)
+{
+    setupGlideWhen(f, pm, gw);
+
+    f.noteOn(60);
+    f.runBlocks(20);
+    REQUIRE(f.voiceForKey(60) != nullptr);
+
+    f.noteOn(72);
+    f.runBlocks(1);
+    auto *v = f.voiceForKey(72);
+    REQUIRE(v != nullptr);
+    return v;
+}
+
+// play 60, let it end entirely, then play 72
+scxt::voice::Voice *playAfterSilence(GlideFixture &f, grp_t::PlayMode pm, GlideWhen gw)
+{
+    setupGlideWhen(f, pm, gw);
+
+    f.noteOn(60);
+    f.runBlocks(20);
+    REQUIRE(f.voiceForKey(60) != nullptr);
+    f.noteOff(60);
+    for (int i = 0; i < 20000 && f.eng->activeVoices > 0; ++i)
+        f.runBlocks(1);
+    REQUIRE(f.eng->activeVoices == 0);
+
+    f.noteOn(72);
+    f.runBlocks(1);
+    auto *v = f.voiceForKey(72);
+    REQUIRE(v != nullptr);
+    return v;
+}
+
+void requireGlidesFrom60To72(GlideFixture &f, scxt::voice::Voice *v)
+{
+    INFO("startPitch=" << v->pitchFloat);
+    CHECK(v->inGlide);
+    CHECK(v->pitchFloat < 62.f);
+    CHECK(v->pitchFloat > 59.f);
+
+    f.runBlocks(300);
+    CHECK(v->pitchFloat == Approx(72.f).margin(0.01f));
+}
+
+void requireStartsOn72(scxt::voice::Voice *v)
+{
+    INFO("startPitch=" << v->pitchFloat);
+    CHECK(v->pitchFloat == Approx(72.f).margin(0.01f));
+    CHECK_FALSE(v->inGlide);
+}
+
+const auto monoLikeModes = {grp_t::PlayMode::MONO, grp_t::PlayMode::LEGATO,
+                            grp_t::PlayMode::AUTO_LEGATO};
 } // namespace
 
-TEST_CASE("Glide from gated is the default", "[glide]")
+TEST_CASE("Glide while gated alone is the default", "[glide]")
 {
-    scxt::engine::Group::GroupOutputInfo oi;
-    CHECK(oi.glideFrom == scxt::engine::Group::GLIDE_FROM_GATED);
+    grp_t::GroupOutputInfo oi;
+    CHECK_FALSE(oi.glideFromSilence);
+    CHECK(oi.glideWhileGated);
+    CHECK_FALSE(oi.glideFromRelease);
 }
 
-TEST_CASE("Glide from gated starts a note over a released voice on pitch", "[glide]")
+TEST_CASE("Glide from release decides a note over a released voice", "[glide]")
 {
-    using grp_t = scxt::engine::Group;
-    for (auto pm : {grp_t::PlayMode::MONO, grp_t::PlayMode::LEGATO})
+    for (auto pm : monoLikeModes)
     {
-        DYNAMIC_SECTION("Play mode " << grp_t::toStringPlayMode(pm))
+        DYNAMIC_SECTION("Off, everything else on, play mode " << grp_t::toStringPlayMode(pm))
         {
             GlideFixture f{true};
-            auto *v = playOverReleasedVoice(f, pm, grp_t::GLIDE_FROM_GATED);
-            INFO("startPitch=" << v->pitchFloat);
-            CHECK(v->pitchFloat == Approx(72.f).margin(0.01f));
-            CHECK_FALSE(v->inGlide);
+            requireStartsOn72(playOverReleasedVoice(f, pm, {true, true, false}));
+        }
+        DYNAMIC_SECTION("On, everything else off, play mode " << grp_t::toStringPlayMode(pm))
+        {
+            GlideFixture f{true};
+            requireGlidesFrom60To72(f, playOverReleasedVoice(f, pm, {false, false, true}));
         }
     }
 }
 
-TEST_CASE("Glide from sounding glides from a released voice", "[glide]")
+TEST_CASE("Glide while gated decides a note over a held one", "[glide]")
 {
-    using grp_t = scxt::engine::Group;
-    for (auto pm : {grp_t::PlayMode::MONO, grp_t::PlayMode::LEGATO})
+    for (auto pm : monoLikeModes)
     {
-        DYNAMIC_SECTION("Play mode " << grp_t::toStringPlayMode(pm))
+        DYNAMIC_SECTION("Off, everything else on, play mode " << grp_t::toStringPlayMode(pm))
         {
             GlideFixture f{true};
-            auto *v = playOverReleasedVoice(f, pm, grp_t::GLIDE_FROM_SOUNDING);
-            INFO("startPitch=" << v->pitchFloat);
-            CHECK(v->inGlide);
-            CHECK(v->pitchFloat < 62.f);
-            CHECK(v->pitchFloat > 59.f);
-
-            f.runBlocks(300);
-            CHECK(v->pitchFloat == Approx(72.f).margin(0.01f));
+            requireStartsOn72(playOverHeldVoice(f, pm, {true, false, true}));
+        }
+        DYNAMIC_SECTION("On, everything else off, play mode " << grp_t::toStringPlayMode(pm))
+        {
+            GlideFixture f{true};
+            requireGlidesFrom60To72(f, playOverHeldVoice(f, pm, {false, true, false}));
         }
     }
 }
 
-TEST_CASE("Glide from gated still glides over a held note", "[glide]")
+TEST_CASE("Glide from silence decides a note after the group went quiet", "[glide]")
 {
-    using grp_t = scxt::engine::Group;
-    for (auto pm : {grp_t::PlayMode::MONO, grp_t::PlayMode::LEGATO})
+    for (auto pm : monoLikeModes)
+    {
+        DYNAMIC_SECTION("Off, everything else on, play mode " << grp_t::toStringPlayMode(pm))
+        {
+            GlideFixture f{true};
+            requireStartsOn72(playAfterSilence(f, pm, {false, true, true}));
+        }
+        DYNAMIC_SECTION("On, everything else off, play mode " << grp_t::toStringPlayMode(pm))
+        {
+            GlideFixture f{true};
+            requireGlidesFrom60To72(f, playAfterSilence(f, pm, {true, false, false}));
+        }
+    }
+}
+
+TEST_CASE("Glide from silence starts where the last voice ended mid glide", "[glide]")
+{
+    // cut 72's glide up from 60 short, so it ends below 72
+    GlideFixture f{false};
+    setupGlideWhen(f, grp_t::PlayMode::MONO, {true, true, true});
+    f.group->outputInfo.glideTime = 0.6f;
+
+    f.noteOn(60);
+    f.runBlocks(20);
+    f.noteOn(72);
+    // past the stolen 60's fade, so 72 is the last voice to end
+    f.runBlocks(40);
+    auto *up = f.voiceForKey(72);
+    REQUIRE(up != nullptr);
+    REQUIRE(up->inGlide);
+    auto endedAt = up->currentTunedKey();
+    REQUIRE(endedAt < 71.f);
+    f.noteOff(60);
+    f.noteOff(72);
+    f.eng->immediatelyTerminateAllVoices();
+    REQUIRE(f.eng->activeVoices == 0);
+    REQUIRE(f.group->hasLastEndedTunedKey);
+    CHECK(f.group->lastEndedTunedKey == Approx(endedAt).margin(0.01f));
+
+    f.noteOn(48);
+    f.runBlocks(1);
+    auto *v = f.voiceForKey(48);
+    REQUIRE(v != nullptr);
+    INFO("endedAt=" << endedAt << " startPitch=" << v->pitchFloat);
+    CHECK(v->inGlide);
+    CHECK(v->pitchFloat == Approx(endedAt).margin(0.1f));
+}
+
+TEST_CASE("Glide from silence does nothing on the first note", "[glide]")
+{
+    GlideFixture f{true};
+    setupGlideWhen(f, grp_t::PlayMode::MONO, {true, true, true});
+    REQUIRE_FALSE(f.group->hasLastEndedTunedKey);
+
+    f.noteOn(72);
+    f.runBlocks(1);
+    auto *v = f.voiceForKey(72);
+    REQUIRE(v != nullptr);
+    requireStartsOn72(v);
+}
+
+TEST_CASE("Glide from silence leaves poly groups alone", "[glide]")
+{
+    for (auto pm : {grp_t::PlayMode::POLY, grp_t::PlayMode::PIANO})
     {
         DYNAMIC_SECTION("Play mode " << grp_t::toStringPlayMode(pm))
         {
             GlideFixture f{true};
-            f.setMonoWithGlide(SLOW_GLIDE);
-            f.group->outputInfo.playMode = pm;
-            f.group->resetPolyAndPlaymode(*f.eng);
-            REQUIRE(f.group->outputInfo.glideFrom == grp_t::GLIDE_FROM_GATED);
+            requireStartsOn72(playAfterSilence(f, pm, {true, true, true}));
+        }
+    }
+}
 
-            auto startPitch = pitchAfterMonoRetriggerTo72(f);
-            INFO("startPitch=" << startPitch);
-            CHECK(startPitch < 62.f);
-            CHECK(startPitch > 59.f);
+TEST_CASE("Glide while gated decides a release back to a held key", "[glide]")
+{
+    for (auto pm : monoLikeModes)
+    {
+        for (auto gated : {false, true})
+        {
+            DYNAMIC_SECTION("Gated " << gated << " play mode " << grp_t::toStringPlayMode(pm))
+            {
+                GlideFixture f{true};
+                setupGlideWhen(f, pm, {!gated, gated, !gated});
+
+                f.noteOn(60);
+                f.runBlocks(20);
+                f.noteOn(72);
+                f.runBlocks(300);
+                REQUIRE(f.voiceForKey(72) != nullptr);
+
+                f.noteOff(72);
+                f.runBlocks(1);
+                auto *back = f.voiceForKey(60);
+                REQUIRE(back != nullptr);
+                INFO("pitch=" << back->pitchFloat);
+                if (gated)
+                {
+                    CHECK(back->inGlide);
+                    CHECK(back->pitchFloat > 70.f);
+                }
+                else
+                {
+                    CHECK_FALSE(back->inGlide);
+                    CHECK(back->pitchFloat == Approx(60.f).margin(0.01f));
+                }
+            }
         }
     }
 }

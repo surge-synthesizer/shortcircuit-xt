@@ -103,13 +103,22 @@ int32_t Engine::VoiceManagerResponder::initializeMultipleVoices(
 
     // In mono mode the voice manager terminates the prior voice and hands us its sounding
     // pitch as continuation data. Every newly created voice needs it, sampled or not.
-    auto glideFromPriorVoice = [&](voice::Voice *v, int idx) {
-        if (!v || !voiceInstructionBuffer[idx].fromPlayingVoice)
+    auto glideFromPriorVoice = [&voiceInstructionBuffer](voice::Voice *v, int idx) {
+        if (!v)
             return;
-        const auto &cd = voiceInstructionBuffer[idx].continuationData;
-        if (cd.gated || v->zone->parentGroup->outputInfo.glideFrom ==
-                            engine::Group::GlideFrom::GLIDE_FROM_SOUNDING)
-            v->startGlideFrom(cd.pitch);
+        const auto *g = v->zone->parentGroup;
+        const auto &oi = g->outputInfo;
+        if (voiceInstructionBuffer[idx].fromPlayingVoice)
+        {
+            const auto &cd = voiceInstructionBuffer[idx].continuationData;
+            if (cd.gated ? oi.glideWhileGated : oi.glideFromRelease)
+                v->startGlideFrom(cd.pitch);
+        }
+        else if (oi.glideFromSilence && !engine::Group::isPolyphonic(oi.playMode) &&
+                 g->hasLastEndedTunedKey)
+        {
+            v->initiateGlide(g->lastEndedTunedKey, v->key + v->retuningForKeyAtAttack);
+        }
     };
 
     // A release trigger's voices are let go by the very note-off which made them, so no
@@ -443,16 +452,14 @@ void Engine::VoiceManagerResponder::retuneVoiceToKey(VMConfig::voice_t *v, uint1
 void Engine::VoiceManagerResponder::moveVoice(VMConfig::voice_t *v, uint16_t port, uint16_t channel,
                                               uint16_t key, float vel)
 {
-    retuneVoiceToKey(v, channel, key, true);
+    retuneVoiceToKey(v, channel, key, v->zone->parentGroup->outputInfo.glideWhileGated);
 }
 
 void Engine::VoiceManagerResponder::moveAndRetriggerVoice(VMConfig::voice_t *v, uint16_t port,
                                                           uint16_t channel, uint16_t key, float vel)
 {
     // the voice manager only retriggers a released voice
-    retuneVoiceToKey(v, channel, key,
-                     v->zone->parentGroup->outputInfo.glideFrom ==
-                         engine::Group::GlideFrom::GLIDE_FROM_SOUNDING);
+    retuneVoiceToKey(v, channel, key, v->zone->parentGroup->outputInfo.glideFromRelease);
     v->setIsGated(true);
     // aeg/aegOS are eg[0]/egOS[0], so this re-attacks the amp envelope too
     for (auto &eg : v->eg)

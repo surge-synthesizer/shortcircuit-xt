@@ -82,14 +82,6 @@ struct Group : MoveableOnly<Group>,
     };
     DECLARE_ENUM_STRING(GlideRateMode);
 
-    // where a mono or legato glide starts when the prior voice has been released
-    enum GlideFrom : int32_t
-    {
-        GLIDE_FROM_GATED = 0, // a released voice doesn't glide; the new note starts on pitch
-        GLIDE_FROM_SOUNDING
-    };
-    DECLARE_ENUM_STRING(GlideFrom);
-
     enum PlayMode : int32_t
     {
         POLY = 0,
@@ -140,7 +132,10 @@ struct Group : MoveableOnly<Group>,
 
         float glideTime{0.f}; // portamento glide time as 0..1 param for 25-second exp scale
         GlideRateMode glideRateMode{CONSTANT_TIME};
-        GlideFrom glideFrom{GLIDE_FROM_GATED};
+        // which prior state a mono or legato note glides from; gated alone is fingered
+        bool glideFromSilence{false};
+        bool glideWhileGated{true};
+        bool glideFromRelease{false};
 
         PlayMode playMode{POLY};
         NotePriority notePriority{LATEST};
@@ -399,6 +394,10 @@ struct Group : MoveableOnly<Group>,
     bool gated{false};
 
     float fGatedCount{0}, fVoiceCount{0}, fAnyGated{0}, fAnySounding{0};
+
+    // the tuned key the last voice to end was at, for a glide from silence
+    float lastEndedTunedKey{0.f};
+    bool hasLastEndedTunedKey{false};
 
     void setupGroupPitch();
     float groupProcPitches[processorsPerZoneAndGroup]{0, 0, 0, 0};
