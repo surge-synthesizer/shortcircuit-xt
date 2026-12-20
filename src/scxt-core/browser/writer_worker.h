@@ -253,7 +253,6 @@ CREATE TABLE IF NOT EXISTS BrowserLocations (
 
             while (st.step())
             {
-                int id = st.col_int(0);
                 auto ver = st.col_charstar(1);
 #if TRACE_DB
                 SCLOG_IF(sqlDb, "        : schema check. DBVersion='" << ver << "' SchemaVersion='"
@@ -276,7 +275,6 @@ CREATE TABLE IF NOT EXISTS BrowserLocations (
             rebuild = true;
         }
 
-        char *emsg;
         if (rebuild)
         {
 #if TRACE_DB

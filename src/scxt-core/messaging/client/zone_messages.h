@@ -408,7 +408,6 @@ using deleteVariantPayload_t = int;
 inline void doDeleteVariant(const deleteVariantPayload_t &payload, engine::Engine &engine,
                             MessageController &cont)
 {
-    const auto &samples = payload;
     auto sz = engine.getSelectionManager()->currentLeadZone(engine);
     if (sz.has_value())
     {

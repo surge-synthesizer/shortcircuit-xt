@@ -69,7 +69,6 @@ constexpr int HP = 1;
 constexpr int BP = 2;
 constexpr int Notch = 3;
 // Slopes (sorted by enum value): 12dB=0, 24dB=1.
-constexpr int Slope_12dB = 0;
 constexpr int Slope_24dB = 1;
 } // namespace vember
 

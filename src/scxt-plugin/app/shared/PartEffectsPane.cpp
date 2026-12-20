@@ -230,7 +230,6 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuild()
         res->drawMode = sst::jucegui::components::ToggleButton::DrawMode::GLYPH;
         res->setGlyph(jcmp::GlyphPainter::GlyphType::METRONOME);
 
-        auto &data = getPartFXStorage();
         auto onGuiChange = [w = juce::Component::SafePointer(this)](auto &a) {
             if (w)
             {
@@ -363,7 +362,6 @@ template <bool forBus> juce::Component *PartEffectsPane<forBus>::attachMenuButto
             return;
         auto &b = w->getPartFXStorage();
         auto &pmd = b.first[index];
-        auto &bes = b.second;
 
         auto p = juce::PopupMenu();
         p.addSectionHeader(pmd.name);
@@ -411,8 +409,6 @@ juce::Component *PartEffectsPane<forBus>::attachToggleToDeactivated(int index)
     res->drawMode = sst::jucegui::components::ToggleButton::DrawMode::GLYPH;
     res->setGlyph(jcmp::GlyphPainter::GlyphType::SMALL_POWER_LIGHT);
 
-    auto &data = getPartFXStorage();
-    auto &pmd = data.first[index];
     auto onGuiChange = [w = juce::Component::SafePointer(this), index](auto &a) {
         if (w)
         {
@@ -467,11 +463,8 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuildDefaultLayout()
     auto r =
         into.withHeight(bx + labht).withWidth(bx).translated((into.getWidth() - bx * 3) * 0.5, 0);
     int idx{0};
-    bool hasTemposync{false};
     for (const auto &p : b.first)
     {
-        if (p.canTemposync)
-            hasTemposync = true;
         if (p.type != sst::basic_blocks::params::ParamMetaData::NONE)
         {
             auto l = std::make_unique<jcmp::Label>();

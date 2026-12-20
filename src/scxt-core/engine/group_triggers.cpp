@@ -146,7 +146,7 @@ struct GTMacro : GroupTrigger
     float lb{0}, ub{1};
     GTMacro(GroupTriggerID id, GroupTriggerInstrumentState &onState, GroupTriggerStorage &onStorage,
             int macro)
-        : macro(macro), GroupTrigger(id, onState, onStorage)
+        : GroupTrigger(id, onState, onStorage), macro(macro)
     {
     }
 
@@ -171,7 +171,7 @@ struct GTMIDI1CC : GroupTrigger
     float lb{0}, ub{1};
     GTMIDI1CC(GroupTriggerID id, GroupTriggerInstrumentState &onState,
               GroupTriggerStorage &onStorage, int cc)
-        : cc(cc), GroupTrigger(id, onState, onStorage)
+        : GroupTrigger(id, onState, onStorage), cc(cc)
     {
     }
 

@@ -38,7 +38,7 @@ namespace scxt::ui::app::shared
 namespace cmsg = scxt::messaging::client;
 namespace jcmp = sst::jucegui::components;
 
-PartSidebarCard::PartSidebarCard(int p, SCXTEditor *e) : part(p), HasEditor(e)
+PartSidebarCard::PartSidebarCard(int p, SCXTEditor *e) : HasEditor(e), part(p)
 {
     // the card claims focus when clicked, so the edit keys reach handleKeyCommand
     setWantsKeyboardFocus(true);
@@ -108,8 +108,6 @@ PartSidebarCard::PartSidebarCard(int p, SCXTEditor *e) : part(p), HasEditor(e)
     solo->setSource(soloAtt.get());
     solo->setLabel("S");
     addAndMakeVisible(*solo);
-
-    using fac = connectors::SingleValueFactory<attachment_t, cmsg::UpdatePartFullConfig>;
 
     auto oGVC = [w = juce::Component::SafePointer(this)](const auto &a) {
         if (w)

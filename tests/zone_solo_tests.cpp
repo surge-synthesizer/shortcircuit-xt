@@ -48,7 +48,7 @@ struct Realtime
     ~Realtime() { __rtsan_realtime_exit(); }
 };
 #else
-struct Realtime
+struct [[maybe_unused]] Realtime
 {
 };
 #endif

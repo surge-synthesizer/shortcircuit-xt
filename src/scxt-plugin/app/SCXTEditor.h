@@ -527,6 +527,7 @@ template <typename W, typename A> inline void HasEditor::setupFloatWidget(W *w, 
         std::is_base_of_v<sst::jucegui::components::ToggleButton, std::remove_pointer_t<W>>;
 
     w->onBeginEdit = [this, &slRef = *w, &atRef = *a]() {
+        (void)slRef;
         if constexpr (!showsOwnValue && !showsOwnState)
         {
             updateValueTooltip(atRef);
@@ -549,7 +550,7 @@ template <typename W, typename A> inline void HasEditor::setupFloatWidget(W *w, 
             editor->showTooltip(slRef);
         };
         w->onIdleHoverEnd = [this]() { editor->hideTooltip(); };
-        w->onWheelEditOccurred = [this, &slRef = *w] { slRef.immediatelyInitiateIdleAction(1000); };
+        w->onWheelEditOccurred = [&slRef = *w] { slRef.immediatelyInitiateIdleAction(1000); };
     }
     if constexpr (std::is_base_of_v<sst::jucegui::components::ContinuousParamEditor,
                                     std::remove_pointer_t<W>>)

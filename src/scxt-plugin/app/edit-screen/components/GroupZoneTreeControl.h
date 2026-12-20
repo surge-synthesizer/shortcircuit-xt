@@ -112,8 +112,8 @@ template <typename SidebarParent, bool fz> struct GroupZoneSidebarWidget : jcmp:
         rebuild();
         setSelectionMode(jcmp::ListView::SelectionMode::MULTI_SELECTION);
         getRowCount = [this]() { return visibleRows.size() + 1; };
-        getRowHeight = [this]() { return 15; };
-        makeRowComponent = [this]() { return std::make_unique<rowTopComponent>(); };
+        getRowHeight = []() { return 15; };
+        makeRowComponent = []() { return std::make_unique<rowTopComponent>(); };
         assignComponentToRow = [this](const std::unique_ptr<juce::Component> &c, uint32_t row) {
             auto rc = dynamic_cast<rowTopComponent *>(c.get());
             if (rc)
@@ -141,8 +141,6 @@ template <typename SidebarParent, bool fz> struct GroupZoneSidebarWidget : jcmp:
     }
     void rebuild()
     {
-        auto &sbo = sidebar->editor->currentLeadZoneSelection;
-
         auto &pgz = sidebar->partGroupSidebar->pgzStructure;
         gzData.clear();
         anyGroupSoloed = false;

@@ -217,7 +217,7 @@ struct TxnGuard
     {
         if (open)
         {
-            auto rc = sqlite3_exec(d, "ROLLBACK TRANSACTION", nullptr, nullptr, nullptr);
+            sqlite3_exec(d, "ROLLBACK TRANSACTION", nullptr, nullptr, nullptr);
         }
     }
     sqlite3 *d;

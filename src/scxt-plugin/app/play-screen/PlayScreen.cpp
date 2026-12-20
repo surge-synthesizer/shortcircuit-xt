@@ -38,7 +38,7 @@ namespace jcmp = sst::jucegui::components;
 struct ViewportComponent : juce::Component, HasEditor
 {
     PlayScreen *playScreen{nullptr};
-    ViewportComponent(PlayScreen *p, SCXTEditor *e) : playScreen(p), HasEditor(e) {}
+    ViewportComponent(PlayScreen *p, SCXTEditor *e) : HasEditor(e), playScreen(p) {}
 
     void paintOverChildren(juce::Graphics &g)
     {
@@ -227,7 +227,6 @@ void PlayScreen::visibilityChanged()
 void PlayScreen::resized()
 {
     int pad = 0;
-    int busHeight = 425;
     browser->setBounds(getWidth() - browserPanelWidth - pad, pad, browserPanelWidth,
                        getHeight() - 3 * pad);
     playNamedPanel->setBounds(getLocalBounds().withTrimmedRight(browserPanelWidth));
@@ -284,7 +283,7 @@ void PlayScreen::resized()
                     }
                 }
                 auto bx = juce::Rectangle<int>(xPos, yPos, 92, shared::PartSidebarCard::height);
-                macroEditors[pt][idx]->setBounds(bx.reduced(3));
+                ped[idx]->setBounds(bx.reduced(3));
             }
             if (!tallMode)
             {

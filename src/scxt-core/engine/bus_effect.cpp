@@ -164,7 +164,7 @@ template <BusEffectImplProvider T> struct Impl : T
     Engine *engine{nullptr};
     BusEffectStorage *pes{nullptr};
     float *values{nullptr};
-    Impl(Engine *e, BusEffectStorage *f, float *v) : engine(e), pes(f), values(v), T(e, f, v)
+    Impl(Engine *e, BusEffectStorage *f, float *v) : T(e, f, v), engine(e), pes(f), values(v)
     {
         f->streamingVersion = T::streamingVersion;
     }

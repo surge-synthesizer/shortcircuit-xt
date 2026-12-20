@@ -41,7 +41,7 @@ namespace scxt::browser
 {
 Browser::Browser(BrowserDB &db, const infrastructure::DefaultsProvider &dp, const fs::path &ud,
                  errorReporter_t er)
-    : browserDb(db), defaultsProvider(dp), userDirectory(ud), errorReporter(er)
+    : userDirectory(ud), defaultsProvider(dp), browserDb(db), errorReporter(er)
 {
     auto create = [&](const auto &l) -> fs::path {
         try

@@ -68,8 +68,8 @@ struct PartEffectsPane : public HasEditor,
         std::conditional_t<forBus, mixer_screen::MixerScreen, edit_screen::PartEditScreen>;
     parent_t *parent{nullptr};
     PartEffectsPane(SCXTEditor *e, parent_t *ms, int i)
-        : HasEditor(e), FXSlotBearing(i, -1, forBus), parent(ms),
-          sst::jucegui::components::NamedPanel("FX")
+        : HasEditor(e), sst::jucegui::components::NamedPanel("FX"), FXSlotBearing(i, -1, forBus),
+          parent(ms)
     {
         hasHamburger = true;
         onHamburger = [w = juce::Component::SafePointer(this)] {

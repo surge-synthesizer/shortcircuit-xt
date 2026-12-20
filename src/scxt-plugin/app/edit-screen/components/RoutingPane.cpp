@@ -395,7 +395,7 @@ struct RoutingPaneContents : juce::Component, HasEditor, sst::jucegui::layouts::
     {
 
         RoutingBox(int idx, SCXTEditor *e, RoutingPaneContents *par)
-            : index(idx), HasEditor(e), parent(par)
+            : HasEditor(e), index(idx), parent(par)
         {
         }
         void paint(juce::Graphics &g) override

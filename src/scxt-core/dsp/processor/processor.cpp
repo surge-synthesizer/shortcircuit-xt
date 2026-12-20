@@ -415,8 +415,6 @@ processorList_t getAllProcessorDescriptions()
         auto pt = (ProcessorType)i;
         if (isProcessorImplemented(pt))
         {
-            auto pn = getProcessorName(pt);
-            auto spn = getProcessorSSTVoiceDisplayName(pt);
             res.push_back({pt, getProcessorStreamingName(pt), getProcessorName(pt),
                            getProcessorDisplayGroup(pt), getProcessorShortName(pt),
                            getProcessorGroupOnly(pt)});

@@ -171,8 +171,6 @@ HasGroupZoneProcessors<T>::spawnTempProcessor(int whichProcessor,
                                               dsp::processor::ProcessorType type, uint8_t *mem,
                                               float *pfp, int *ifp, bool initFromDefaults)
 {
-    auto &tc = asT()->getEngine()->getMessageController()->threadingChecker;
-
     dsp::processor::Processor *tmpProcessor{nullptr};
 
     if (type != dsp::processor::proct_none)

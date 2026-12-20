@@ -206,13 +206,13 @@ struct PayloadDataAttachment : sst::jucegui::data::Continuous
 
     PayloadDataAttachment(const datamodel::pmd &cd,
                           std::function<void(const PayloadDataAttachment &at)> oGVC, ValueType &v)
-        : description(cd), value(v), prevValue(v), label(cd.name),
-          onGuiValueChanged(std::move(oGVC))
+        : value(v), prevValue(v), label(cd.name), onGuiValueChanged(std::move(oGVC)),
+          description(cd)
     {
     }
 
     PayloadDataAttachment(const datamodel::pmd &cd, ValueType &v)
-        : description(cd), value(v), prevValue(v), label(cd.name), onGuiValueChanged(nullptr)
+        : value(v), prevValue(v), label(cd.name), onGuiValueChanged(nullptr), description(cd)
     {
     }
 
@@ -469,13 +469,13 @@ struct DiscretePayloadDataAttachment : sst::jucegui::data::Discrete
 
     DiscretePayloadDataAttachment(const datamodel::pmd &cd,
                                   std::function<void(const onGui_t &at)> oGVC, ValueType &v)
-        : description(cd), value(v), prevValue(v), label(cd.name),
-          onGuiValueChanged(std::move(oGVC))
+        : value(v), prevValue(v), label(cd.name), onGuiValueChanged(std::move(oGVC)),
+          description(cd)
     {
     }
 
     DiscretePayloadDataAttachment(const datamodel::pmd &cd, ValueType &v)
-        : description(cd), value(v), prevValue(v), label(cd.name), onGuiValueChanged(nullptr)
+        : value(v), prevValue(v), label(cd.name), onGuiValueChanged(nullptr), description(cd)
     {
     }
 
@@ -678,7 +678,7 @@ struct DirectBooleanPayloadDataAttachment : sst::jucegui::data::Discrete
     bool &value;
     std::function<void(const bool)> callback;
     DirectBooleanPayloadDataAttachment(std::function<void(const bool val)> oGVC, bool &v)
-        : callback(oGVC), value(v)
+        : value(v), callback(oGVC)
     {
     }
 

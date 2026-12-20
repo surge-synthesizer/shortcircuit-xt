@@ -304,7 +304,6 @@ TEST_CASE("A multiplicative route survives its processor switching to none", "[m
 {
     namespace mt = mod_target_proc_change_test;
     namespace proc = scxt::dsp::processor;
-    using TI = scxt::modulation::shared::TargetIdentifier;
     using SI = scxt::modulation::shared::SourceIdentifier;
 
     mt::Fixture f;

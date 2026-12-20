@@ -53,7 +53,7 @@ struct TuningScreenContents : juce::Component, HasEditor
     juce::Font displayFont{};
 #endif
 
-    TuningScreenContents(TuningScreen *p, SCXTEditor *e) : parent(p), HasEditor(e)
+    TuningScreenContents(TuningScreen *p, SCXTEditor *e) : HasEditor(e), parent(p)
     {
         auto anonPro =
             connectors::resources::loadTypeface("fonts/Anonymous_Pro/AnonymousPro-Regular.ttf");

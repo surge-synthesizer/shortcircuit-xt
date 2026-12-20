@@ -826,7 +826,7 @@ void SCXTEditor::promptOKCancel(const std::string &title, const std::string &mes
                                 std::function<void()> onOK, std::function<void()> onCancel)
 {
     displayModalOverlay(
-        std::move(sst::jucegui::screens::AlertOrPrompt::OKCancel(title, message, onOK, onCancel)));
+        sst::jucegui::screens::AlertOrPrompt::OKCancel(title, message, onOK, onCancel));
 }
 
 void SCXTEditor::displayError(const std::string &title, const std::string &message)

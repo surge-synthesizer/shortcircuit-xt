@@ -290,9 +290,9 @@ void GroupMatrixEndpoints::OutputTarget::bind(scxt::modulation::GroupMatrix &m, 
 }
 
 GroupMatrixEndpoints::Sources::Sources(engine::Engine *e)
-    : lfoSources(e, "GLFO", "GLFO"), midiCCSources(e), transportSources(e), rngSources(e),
-      envFollowerSources(e), macroSources(e), subordinateVoiceSources(e), midiSources(e),
-      keyAndPitchSources(e)
+    : lfoSources(e, "GLFO", "GLFO"), midiCCSources(e), keyAndPitchSources(e), midiSources(e),
+      transportSources(e), rngSources(e), envFollowerSources(e), macroSources(e),
+      subordinateVoiceSources(e)
 {
     // 'eg1 ', 'eg2 ' and so on; these are streamed so must stay put
     static_assert(egsPerGroup < 10);
@@ -317,7 +317,6 @@ void GroupMatrixEndpoints::Sources::bind(scxt::modulation::GroupMatrix &m, engin
     midiCCSources.bind(m, *(g.parentPart));
     keyAndPitchSources.bind(m, g);
 
-    int idx{0};
     auto *part = g.parentPart;
     for (int i = 0; i < macrosPerPart; ++i)
     {

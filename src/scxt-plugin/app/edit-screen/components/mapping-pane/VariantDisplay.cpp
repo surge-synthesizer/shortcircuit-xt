@@ -200,7 +200,7 @@ void VariantDisplay::rebuildForSelectedVariation(size_t sel, bool rebuildTabs, E
 
     auto attachSamplePoint = [this](Ctrl c, const std::string &aLabel, auto &v) {
         auto at = std::make_unique<connectors::SamplePointDataAttachment>(
-            v, [this](const auto &a) { onVariantFieldChanged(a.value); });
+            v, [this](const auto &a) { this->onVariantFieldChanged(a.value); });
 
         // a typed value stays on the lead; a typed +N/-N moves every selected zone's own marker
         using VM = engine::Zone::VariantMarker;
@@ -237,7 +237,7 @@ void VariantDisplay::rebuildForSelectedVariation(size_t sel, bool rebuildTabs, E
         auto pmd = scxt::datamodel::describeValue(variantView.variants[selectedVariation], v);
 
         auto at = std::make_unique<floatAttachment_t>(
-            pmd, [this](const auto &a) { onVariantFieldChanged(a.value); }, v);
+            pmd, [this](const auto &a) { this->onVariantFieldChanged(a.value); }, v);
         auto sl = std::make_unique<jcmp::DraggableTextEditableValue>();
         sl->setSource(at.get());
         bracketGesture(*sl);
@@ -250,12 +250,6 @@ void VariantDisplay::rebuildForSelectedVariation(size_t sel, bool rebuildTabs, E
         addAndMakeVisible(*sl);
         sampleEditors[c] = std::move(sl);
         sampleFloatAttachments[c] = std::move(at);
-    };
-
-    auto attachToDummy = [this](Ctrl c, const std::string &aLabel, uint32_t idx) {
-        sampleEditors[c] = connectors::makeConnectedToDummy<jcmp::DraggableTextEditableValue>(
-            idx, aLabel, 0.f, false, editor->makeComingSoon(aLabel));
-        addAndMakeVisible(*sampleEditors[c]);
     };
 
     auto addLabel = [this](Ctrl c, const std::string &label) {
@@ -1379,7 +1373,7 @@ void VariantDisplay::showVariantTabMenu(int variantIdx, bool fromWaveform)
                               cmsg::NormalizeVariantAmplitude({variantIdx, true}));
                       });
         }
-        p.addItem("Normalize All Variants", [variantIdx, w = juce::Component::SafePointer(this)]() {
+        p.addItem("Normalize All Variants", [w = juce::Component::SafePointer(this)]() {
             if (!w)
                 return;
             w->sendToSerialization(cmsg::NormalizeVariantAmplitude({-1, true}));
@@ -1397,7 +1391,7 @@ void VariantDisplay::showVariantTabMenu(int variantIdx, bool fromWaveform)
                       });
         }
         p.addItem("Clear All Variant Normalization", anyVariantNormalized(), false,
-                  [variantIdx, w = juce::Component::SafePointer(this)]() {
+                  [w = juce::Component::SafePointer(this)]() {
                       if (!w)
                           return;
                       w->sendToSerialization(cmsg::ClearVariantAmplitudeNormalization(-1));

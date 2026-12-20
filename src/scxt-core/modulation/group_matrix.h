@@ -112,13 +112,12 @@ struct GroupMatrixEndpoints
     using SR = GroupMatrixConfig::SourceIdentifier;
 
     GroupMatrixEndpoints(scxt::engine::Engine *e)
-        : lfo{sst::cpputils::make_array_bind_last_index<LFOTarget, scxt::lfosPerGroup>(e)},
+        : egTarget{sst::cpputils::make_array_bind_last_index<EGTarget, scxt::egsPerGroup>(e)},
+          lfo{sst::cpputils::make_array_bind_last_index<LFOTarget, scxt::lfosPerGroup>(e)},
           processorTarget{
               sst::cpputils::make_array_bind_last_index<ProcessorTarget,
                                                         scxt::processorsPerZoneAndGroup>(e)},
-          outputTarget(e),
-          egTarget{sst::cpputils::make_array_bind_last_index<EGTarget, scxt::egsPerGroup>(e)},
-          selfModulation(e), sources(e)
+          outputTarget(e), selfModulation(e), sources(e)
     {
         // If there are group endpoints, we can merge them here
     }

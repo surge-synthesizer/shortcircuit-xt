@@ -87,10 +87,9 @@ template <typename T, size_t egsPerObject> struct HasModulators
     using cLFO_t = scxt::modulation::modulators::CurveLFO;
     using envF_t = scxt::modulation::modulators::EnvFollower;
     HasModulators(T *that, sst::basic_blocks::dsp::RNG &extrng)
-        : eg{sst::cpputils::make_array<ahdsrenv_t, egsPerObject>(that)}, doubleRate{that},
-          egOS{sst::cpputils::make_array<ahdsrenvOS_t, egsPerObject>(&doubleRate)},
-          randomEvaluator(extrng),
-          curveLfos{sst::cpputils::make_array<cLFO_t, lfosPerObject>(extrng)}
+        : doubleRate{that}, curveLfos{sst::cpputils::make_array<cLFO_t, lfosPerObject>(extrng)},
+          randomEvaluator(extrng), eg{sst::cpputils::make_array<ahdsrenv_t, egsPerObject>(that)},
+          egOS{sst::cpputils::make_array<ahdsrenvOS_t, egsPerObject>(&doubleRate)}
     {
     }
 

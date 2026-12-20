@@ -261,8 +261,8 @@ template <typename TG, uint32_t gn> struct LFOTargetEndpointData
     struct Curve
     {
         Curve(uint32_t p)
-            : deformT{gn, 'cdfn', p}, angleT{gn, 'cang', p}, attackT{gn, 'catk', p},
-              delayT{gn, 'cdel', p}, releaseT{gn, 'crel', p}
+            : deformT{gn, 'cdfn', p}, angleT{gn, 'cang', p}, delayT{gn, 'cdel', p},
+              attackT{gn, 'catk', p}, releaseT{gn, 'crel', p}
         {
         }
         TG deformT, angleT, delayT, attackT, releaseT;
