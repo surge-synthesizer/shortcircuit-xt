@@ -78,6 +78,11 @@ struct alignas(16) Sample : MoveableOnly<Sample>
     bool loadFromGIG(const fs::path &path, gig::File *f, int sampleIndex);
     bool loadFromSCXTMonolith(const fs::path &path, RIFF::File *f, int sampleIndex);
 
+  private:
+    bool loadFile(const fs::path &path);
+    bool loadFromSCXTMonolithData(const fs::path &path, RIFF::File *f, int sampleIndex);
+
+  public:
     const fs::path &getPath() const { return mFileName; }
     std::string md5Sum{};
     std::string getMD5Sum() const { return md5Sum; }
@@ -142,6 +147,9 @@ struct alignas(16) Sample : MoveableOnly<Sample>
     void resetErrorString() { errStack.clear(); }
     void addError(const std::string &msg) { errStack += msg + "\n"; }
     [[nodiscard]] std::string getErrorString() const { return errStack; }
+
+    // clamps meta to the loaded audio; false if there is no audio to clamp to
+    bool sanitizeMeta();
 
   public:
     // TODO: Consistent Names here for goodness sake

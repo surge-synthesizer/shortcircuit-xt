@@ -499,7 +499,8 @@ template <bool OS> bool Voice::processWithOS()
                         (int64_t)(*endpoints->sampleTarget.startPosP * s->sampleLengthPerChannel);
                     auto lo = (int64_t)GD[currGen].playbackLowerBound;
                     auto hi = (int64_t)GD[currGen].playbackUpperBound;
-                    auto last = (int64_t)s->sampleLengthPerChannel - 1;
+                    // lo can sit at the very end, past the last frame
+                    auto last = std::max((int64_t)s->sampleLengthPerChannel - 1, lo);
                     GD[currGen].samplePos =
                         (int32_t)(variantData.playReverse
                                       ? std::clamp(hi - offset, lo, last)
@@ -593,13 +594,11 @@ template <bool OS> bool Voice::processWithOS()
 
                     if (GD[gidx].isInLoop)
                     {
-                        currentLoopPercentageF =
-                            1.0 * (GD[gidx].samplePos - GD[gidx].loopLowerBound) /
-                            (GD[gidx].loopUpperBound - GD[gidx].loopLowerBound);
+                        currentLoopPercentageF = (GD[gidx].samplePos - GD[gidx].loopLowerBound) *
+                                                 GD[gidx].loopInvertedBounds;
                     }
-                    currentSamplePercentageF =
-                        1.0 * (GD[gidx].samplePos - GD[gidx].playbackLowerBound) /
-                        (GD[gidx].playbackUpperBound - GD[gidx].playbackLowerBound);
+                    currentSamplePercentageF = (GD[gidx].samplePos - GD[gidx].playbackLowerBound) *
+                                               GD[gidx].playbackInvertedBounds;
 
                     isGeneratorRunning[gidx] = !GD[gidx].isFinished;
                     isAnyGeneratorRunning = isAnyGeneratorRunning || isGeneratorRunning[gidx];
@@ -1039,7 +1038,7 @@ void Voice::initializeGenerator()
 
     for (auto i = firstIndex; i < lastIndex; ++i)
     {
-        if (zone->samplePointers[i]->isMissingPlaceholder)
+        if (!zone->samplePointers[i] || zone->samplePointers[i]->isMissingPlaceholder)
         {
             return;
         }
@@ -1085,22 +1084,19 @@ void Voice::initializeGenerator()
         }
         GDIO[currGen].waveSize = s->sampleLengthPerChannel;
 
-        GD[currGen].samplePos = variantData.startSample;
+        // a stored marker can lie past the data (bad file chunk, shorter replacement sample)
+        auto last = (int64_t)s->sampleLengthPerChannel;
+        auto pos = [last](int64_t v) { return (int32_t)std::clamp(v, (int64_t)0, last); };
+        dsp::setGeneratorBounds(GD[currGen], pos(variantData.startSample),
+                                pos(variantData.endSample), pos(variantData.startLoop),
+                                pos(variantData.endLoop), loopActive);
+
+        GD[currGen].samplePos = GD[currGen].playbackLowerBound;
         GD[currGen].sampleSubPos = 0;
-        GD[currGen].loopLowerBound = variantData.startSample;
-        GD[currGen].loopUpperBound = variantData.endSample;
         GD[currGen].loopFade = variantData.loopFade;
         GD[currGen].loopCurve = variantData.loopCurve;
-        GD[currGen].playbackLowerBound = variantData.startSample;
-        GD[currGen].playbackUpperBound = variantData.endSample;
         GD[currGen].loopDirection = 1;
         GD[currGen].isFinished = false;
-
-        if (loopActive)
-        {
-            GD[currGen].loopLowerBound = variantData.startLoop;
-            GD[currGen].loopUpperBound = variantData.endLoop;
-        }
 
         if (variantData.playReverse)
         {

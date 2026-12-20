@@ -747,9 +747,8 @@ GeneratorFPtr GetFPtrGeneratorSample(bool Stereo, bool Float, bool loopActive, b
     return detail::generatorGet(loopValue, std::make_index_sequence<(1 << 5)>());
 }
 
-void retargetGeneratorBounds(GeneratorState &GD, int32_t playbackLo, int32_t playbackHi,
-                             int32_t loopLo, int32_t loopHi, bool loopActive, bool loopForward,
-                             bool loopWhileGated)
+void setGeneratorBounds(GeneratorState &GD, int32_t playbackLo, int32_t playbackHi, int32_t loopLo,
+                        int32_t loopHi, bool loopActive)
 {
     playbackHi = std::max(playbackLo, playbackHi);
     if (!loopActive)
@@ -765,6 +764,15 @@ void retargetGeneratorBounds(GeneratorState &GD, int32_t playbackLo, int32_t pla
     GD.loopUpperBound = loopHi;
     GD.playbackInvertedBounds = 1.f / std::max(1, playbackHi - playbackLo);
     GD.loopInvertedBounds = 1.f / std::max(1, loopHi - loopLo);
+}
+
+void retargetGeneratorBounds(GeneratorState &GD, int32_t playbackLo, int32_t playbackHi,
+                             int32_t loopLo, int32_t loopHi, bool loopActive, bool loopForward,
+                             bool loopWhileGated)
+{
+    setGeneratorBounds(GD, playbackLo, playbackHi, loopLo, loopHi, loopActive);
+    loopLo = GD.loopLowerBound;
+    loopHi = GD.loopUpperBound;
 
     if (!loopActive || GD.isFinished)
         return;

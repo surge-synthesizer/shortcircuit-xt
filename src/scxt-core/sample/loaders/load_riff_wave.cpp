@@ -58,7 +58,7 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         return false;
     }
 
-    loaders::wavheader wh;
+    loaders::wavheader wh{};
     off_t wr = mf.TellI();
     if (!mf.riff_descend('fmt ', &datasize))
     {
@@ -66,8 +66,13 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         return false;
     }
 
-    // read header
-    mf.Read(&wh, sizeof(loaders::wavheader));
+    // cbSize is optional, so a plain PCM fmt is two bytes short of wavheader
+    if (datasize < sizeof(loaders::wavheader) - sizeof(wh.cbSize) ||
+        !mf.Read(&wh, std::min(datasize, sizeof(loaders::wavheader))))
+    {
+        ADD_ERROR_MESSAGE("Failed to load wav: 'fmt ' chunk is " << datasize << " bytes");
+        return false;
+    }
 
     if (!wh.nSamplesPerSec)
     {
@@ -86,9 +91,15 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
     }
 
     // if the wav file is in EXTENSIBLE format, read the subformat
-    loaders::GUID SubFormat;
+    loaders::GUID SubFormat{};
     if (wh.wFormatTag == WAVE_FORMAT_EXTENSIBLE)
     {
+        if (datasize < sizeof(loaders::wavheader) + 6 + sizeof(loaders::GUID))
+        {
+            ADD_ERROR_MESSAGE("Failed to load wav: extensible 'fmt ' chunk is " << datasize
+                                                                                << " bytes");
+            return false;
+        }
         mf.ReadWORD();  // Samples
         mf.ReadDWORD(); // dwChannelMask
         mf.Read(&SubFormat, sizeof(loaders::GUID));
@@ -230,18 +241,22 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
     // read smpl chunk
     mf.SeekI(wr, scxt::sample::loaders::mf_FromStart);
     bool smplTuned{false};
-    if (mf.riff_descend('smpl', &datasize))
+    loaders::SamplerChunk smpl_chunk{};
+    if (mf.riff_descend('smpl', &datasize) && datasize >= sizeof(loaders::SamplerChunk) &&
+        mf.Read(&smpl_chunk, sizeof(loaders::SamplerChunk)))
     {
-        loaders::SamplerChunk smpl_chunk;
-        loaders::SampleLoop smpl_loop;
+        loaders::SampleLoop smpl_loop{};
 
-        auto chunkStart = mf.TellI();
-        mf.Read(&smpl_chunk, sizeof(loaders::SamplerChunk));
+        auto chunkStart = mf.TellI() - sizeof(loaders::SamplerChunk);
         auto tuning = loaders::smplTuning(smpl_chunk);
 
-        // akai writes a loop record even at a count of none, so find the data from the end
-        auto cb = (size_t)(uint32_t)smpl_chunk.cbSamplerData;
-        if (cb > 0 && datasize >= sizeof(loaders::SamplerChunk) + cb)
+        auto loops = (uint64_t)(uint32_t)smpl_chunk.cSampleLoops;
+        auto cb = (uint64_t)(uint32_t)smpl_chunk.cbSamplerData;
+
+        // akai writes a loop record even at a count of none, so find the data from the end;
+        // some writers put the loop size in cbSamplerData, which only shows as a misfit
+        if (cb > 0 &&
+            sizeof(loaders::SamplerChunk) + loops * sizeof(loaders::SampleLoop) + cb <= datasize)
         {
             auto afterHeader = mf.TellI();
             mf.SeekI(chunkStart + datasize - cb);
@@ -256,14 +271,14 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         meta.rootkey_present = true;
         smplTuned = true;
 
-        if (smpl_chunk.cSampleLoops > 0)
+        if (loops > 0 && sizeof(loaders::SamplerChunk) + sizeof(loaders::SampleLoop) <= datasize &&
+            mf.Read(&smpl_loop, sizeof(loaders::SampleLoop)))
         {
             meta.loop_present = true;
-            mf.Read(&smpl_loop, sizeof(loaders::SampleLoop));
-            // smpl_loop.dwEnd++;	// SC wants the loop end point to be the first sample AFTER
-            // the loop
-            meta.loop_start = smpl_loop.dwStart;
-            meta.loop_end = smpl_loop.dwEnd + 1;
+            // SC wants the end as the first frame after the loop; saturate so 0xFFFFFFFF stays big
+            meta.loop_start = (uint32_t)smpl_loop.dwStart;
+            meta.loop_end = (unsigned int)std::min<uint64_t>(
+                (uint64_t)(uint32_t)smpl_loop.dwEnd + 1, UINT32_MAX);
             if (smpl_loop.dwType == 1)
                 meta.playmode = pm_forward_loop_bidirectional;
             else
@@ -273,10 +288,10 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
 
     // read inst chunk
     mf.SeekI(wr);
-    if (mf.riff_descend('inst', &datasize))
+    loaders::wave_inst_chunk INST{};
+    if (mf.riff_descend('inst', &datasize) && datasize >= sizeof(INST) &&
+        mf.Read(&INST, sizeof(INST)))
     {
-        loaders::wave_inst_chunk INST;
-        mf.Read(&INST, sizeof(INST));
         meta.key_low = INST.key_low;
         meta.key_high = INST.key_high;
         meta.vel_low = INST.vel_low;
@@ -294,10 +309,10 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
 
     // read acid chunk
     mf.SeekI(wr);
-    if (mf.riff_descend('acid', &datasize))
+    loaders::wave_acid_chunk ACID{};
+    if (mf.riff_descend('acid', &datasize) && datasize >= sizeof(ACID) &&
+        mf.Read(&ACID, sizeof(ACID)))
     {
-        loaders::wave_acid_chunk ACID;
-        mf.Read(&ACID, sizeof(ACID));
         if (!(ACID.type & 0x01))
             meta.n_beats = ACID.n_beats;
     }
