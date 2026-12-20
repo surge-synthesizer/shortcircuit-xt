@@ -55,7 +55,7 @@ struct LiftedProcessorEffect : BusEffect
 
     void init(bool defaultsOverrideStorage) override;
     void process(float *__restrict L, float *__restrict R) override;
-    size_t silentSamplesLength() override;
+    size_t getSilentSamplesLength() override;
     datamodel::pmd paramAt(int i) const override { return meta[i]; }
     int numParams() const override { return withMix ? mixSlot + 1 : nf + ni; }
     void onSampleRateChanged() override;

@@ -207,7 +207,7 @@ void LiftedProcessorEffect::process(float *__restrict L, float *__restrict R)
     }
 }
 
-size_t LiftedProcessorEffect::silentSamplesLength()
+size_t LiftedProcessorEffect::getSilentSamplesLength()
 {
     if (!proc)
         return 0;

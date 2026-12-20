@@ -184,7 +184,7 @@ template <BusEffectImplProvider T> struct Impl : T
 
     datamodel::pmd paramAt(int i) const override { return T::paramAt(i); }
 
-    size_t silentSamplesLength() override
+    size_t getSilentSamplesLength() override
     {
         if constexpr (HasSilentSamplesLength<T>)
         {
