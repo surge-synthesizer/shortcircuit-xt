@@ -51,7 +51,7 @@ struct EnvFollower
 
         if constexpr (OS)
         {
-            if (settings->stereoLink > 0)
+            if (settings->stereoLink)
             {
                 float res alignas(16)[blockSize << 1];
                 for (int s = 0; s < blockSize << 1; ++s)
@@ -76,7 +76,7 @@ struct EnvFollower
         }
         else
         {
-            if (settings->stereoLink > 0)
+            if (settings->stereoLink)
             {
                 float res alignas(16)[blockSize];
                 for (int s = 0; s < blockSize; ++s)

@@ -43,11 +43,14 @@
 #include "sst/effects/Bonsai.h"
 #include "sst/effects/TreeMonster.h"
 
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored                                                                     \
-    "-Wdeprecated-enum-float-conversion" // Ignore unused variable warnings
+#pragma GCC diagnostic ignored "-Wdeprecated-enum-float-conversion"
+#endif
 #include "sst/effects/NimbusImpl.h"
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
+#endif
 
 #include "sst/effects/RotarySpeaker.h"
 #include "sst/effects/EffectCoreDetails.h"

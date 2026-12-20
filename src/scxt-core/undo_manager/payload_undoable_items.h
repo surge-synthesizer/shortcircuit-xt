@@ -135,6 +135,7 @@ template <typename Spec> struct PayloadUndoableItem : MultiSelectUndoBaseItem
         auto vals = std::move(cached);
 
         auto refresh = [sel, idx](const auto &eng) {
+            (void)idx;
             if constexpr (!SpecSkipsLeadRefresh<Spec>)
                 refreshLeadDisplay(eng, Spec::forZone);
             if constexpr (SpecHasExtraClientRefresh<Spec>)

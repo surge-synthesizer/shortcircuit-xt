@@ -38,6 +38,8 @@ if (${SCXT_USE_OPUS})
     set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
     set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
     set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    # otherwise opus forces the dll crt over our static one
+    set(OPUS_STATIC_RUNTIME ON CACHE BOOL "" FORCE)
     if ("${CMAKE_GENERATOR_PLATFORM}" STREQUAL "arm64ec")
         # CMAKE_SYSTEM_PROCESSOR reads AMD64 here so opus builds its celt/x86 tree
         set(OPUS_DISABLE_INTRINSICS ON CACHE BOOL "No x86 intrinsics on arm64ec" FORCE)

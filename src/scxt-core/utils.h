@@ -178,6 +178,8 @@ struct SCXTError : std::runtime_error
 };
 struct SampleRateSupport
 {
+    virtual ~SampleRateSupport() = default;
+
     void setSampleRate(double sr)
     {
         if (sr == sampleRate)
