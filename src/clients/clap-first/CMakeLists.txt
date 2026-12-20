@@ -57,6 +57,12 @@ if (TARGET scxt_clapfirst_standalone-clap-wrapper-standalone-lib)
     set_target_properties(scxt_clapfirst_standalone-clap-wrapper-standalone-lib PROPERTIES UNITY_BUILD FALSE)
 endif()
 
+foreach (vendored base-sdk-vst3 scxt_clapfirst_vst3-clap-wrapper-vst3-lib)
+    if (TARGET ${vendored})
+        turn_off_vendored_lib_warnings(${vendored})
+    endif ()
+endforeach ()
+
 if (UNIX AND NOT APPLE)
     # For now I'm adding a set of cmake install rules only for linux
     # The directories on windows and macos aren't run by the INSTALL dir

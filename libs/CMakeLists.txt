@@ -25,6 +25,7 @@ add_clap_juce_shim(JUCE_PATH ${SCXT_JUCE_PATH})
 
 
 add_subdirectory(fmt EXCLUDE_FROM_ALL)
+turn_off_vendored_lib_warnings(fmt)
 # Modify this basedon the outcome of https://github.com/taocpp/PEGTL/issues/347
 set(PEGTL_NO_STD_FILESYSTEM ON CACHE BOOL "Skip PEGTL FileSystem")
 add_subdirectory(taocpp_json EXCLUDE_FROM_ALL)
@@ -32,6 +33,7 @@ if ("${CMAKE_GENERATOR_PLATFORM}" STREQUAL "arm64ec")
     target_compile_definitions(taocpp-json INTERFACE -DRYU_ONLY_64_BIT_OPS)
 endif()
 add_subdirectory(sqlite3-3.42.0)
+turn_off_vendored_lib_warnings(sqlite3)
 
 add_subdirectory(xiph)
 set_target_properties(FLAC PROPERTIES UNITY_BUILD FALSE)
@@ -42,6 +44,7 @@ endif()
 
 
 add_subdirectory(eurorack)
+turn_off_vendored_lib_warnings(eurorack)
 
 add_subdirectory(sst/sst-cpputils)
 
@@ -59,6 +62,8 @@ add_subdirectory(sst/sst-jucegui)
 add_subdirectory(sst/sst-voicemanager)
 add_subdirectory(sst/tuning-library)
 add_subdirectory(sst/libgig-modified)
+turn_off_vendored_lib_warnings(libgig)
+turn_off_vendored_lib_warnings(libakai)
 
 # Add a catch2 target
 add_library(catch2 INTERFACE)
@@ -72,6 +77,7 @@ target_include_directories(mts-esp-client PUBLIC MTS-ESP/Client)
 if (UNIX AND NOT APPLE)
     target_link_libraries(mts-esp-client PUBLIC dl)
 endif ()
+turn_off_vendored_lib_warnings(mts-esp-client)
 
 add_library(minimp3 INTERFACE)
 if (${SCXT_USE_MP3})
