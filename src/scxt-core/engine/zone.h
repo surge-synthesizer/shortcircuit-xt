@@ -381,6 +381,8 @@ struct Zone : MoveableOnly<Zone>, HasGroupZoneProcessors<Zone>, SampleRateSuppor
     };
 
     bool attachToSample(const sample::SampleManager &manager, int index = 0, int32_t sir = ALL);
+    // pulls markers a patch stored past the end of its sample back onto it
+    void clampVariantToSample(int index);
     bool attachToSampleAtVariation(const sample::SampleManager &manager, const SampleID &sid,
                                    int16_t variation, int32_t sir = ALL)
     {

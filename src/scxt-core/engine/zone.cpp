@@ -272,6 +272,10 @@ void Zone::setupOnUnstream(const engine::Engine &e)
                                std::string() + "Unable to attach zone to sample " +
                                    oid.to_string() + " at index " + std::to_string(i));
         }
+        else
+        {
+            clampVariantToSample(i);
+        }
     }
     for (int p = 0; p < processorCount; ++p)
     {
@@ -285,6 +289,26 @@ void Zone::setupOnUnstream(const engine::Engine &e)
         SCLOG_IF(warnings, getName() << " : Cleared " << cleared
                                      << " mod rows with unknown sources or targets");
         onRoutingChanged();
+    }
+}
+
+void Zone::clampVariantToSample(int index)
+{
+    const auto &smp = samplePointers[index];
+    if (!smp || smp->isMissingPlaceholder)
+        return;
+
+    auto &v = variantData.variants[index];
+    auto len = (int64_t)smp->getSampleLength();
+    for (auto *marker : {&v.startSample, &v.endSample, &v.startLoop, &v.endLoop})
+    {
+        if (*marker > len)
+        {
+            SCLOG_IF(warnings, getName()
+                                   << " : marker " << *marker << " is past the last of " << len
+                                   << " frames in " << smp->getDisplayName() << "; clamped");
+            *marker = len;
+        }
     }
 }
 

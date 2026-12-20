@@ -274,6 +274,10 @@ typedef void (*GeneratorFPtr)(GeneratorState *__restrict, GeneratorIO *__restric
 GeneratorFPtr GetFPtrGeneratorSample(bool isStereo, bool isFloat, bool loopActive, bool loopForward,
                                      bool loopWhileGated);
 
+// orders the bounds; an inactive loop spans the playback region
+void setGeneratorBounds(GeneratorState &GD, int32_t playbackLo, int32_t playbackHi, int32_t loopLo,
+                        int32_t loopHi, bool loopActive);
+
 /*
  * Move a running generator onto new bounds, between blocks, issues #1613 and #2496.
  *
