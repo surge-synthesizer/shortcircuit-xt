@@ -281,6 +281,8 @@ struct alignas(16) Sample : MoveableOnly<Sample>
     bool load_data_i32BE(int channel, void *data, unsigned int samplesize, unsigned int stride);
     bool load_data_f32(int channel, void *data, unsigned int samplesize, unsigned int stride);
     bool load_data_f64(int channel, void *data, unsigned int samplesize, unsigned int stride);
+    bool load_data_f32BE(int channel, void *data, unsigned int samplesize, unsigned int stride);
+    bool load_data_f64BE(int channel, void *data, unsigned int samplesize, unsigned int stride);
     bool sample_loaded{false};
 
     bool SetMeta(unsigned int channels, unsigned int SampleRate, unsigned int SampleLength);
