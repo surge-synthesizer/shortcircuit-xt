@@ -646,7 +646,7 @@ void VariantDisplay::rebuild()
         variantPlaymodeButton->setLabel("RANDOM");
         break;
     case engine::Zone::RANDOM_NOREPEAT:
-        variantPlaymodeButton->setLabel("RAND NO RPT");
+        variantPlaymodeButton->setLabel("RAND NO REP");
         break;
     case engine::Zone::RANDOM_CYCLE:
         variantPlaymodeButton->setLabel("SHUFFLE");
@@ -1042,7 +1042,7 @@ void VariantDisplay::showVariantPlaymodeMenu()
     add(engine::Zone::VariantPlaybackMode::FORWARD_RR, "Round Robin");
     add(engine::Zone::VariantPlaybackMode::RANDOM_CYCLE, "Shuffle");
     add(engine::Zone::VariantPlaybackMode::TRUE_RANDOM, "Random");
-    add(engine::Zone::VariantPlaybackMode::RANDOM_NOREPEAT, "Random (no repeats)");
+    add(engine::Zone::VariantPlaybackMode::RANDOM_NOREPEAT, "Random No Repeat");
     add(engine::Zone::VariantPlaybackMode::UNISON, "Unison");
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
