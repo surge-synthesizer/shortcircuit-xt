@@ -778,6 +778,7 @@ void Group::attack()
     }
 
     resetLFOs();
+    resetRetriggerPriors();
     osDownFilter.reset();
     for (int i = 0; i < egsPerGroup; ++i)
     {

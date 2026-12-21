@@ -64,6 +64,7 @@ add_executable(scxt-test
 		unison_pan_tests.cpp
 		sample_pitch_shift_tests.cpp
 		sample_start_mod_tests.cpp
+		trigger_gate_target_tests.cpp
 		unknown_mod_endpoint_tests.cpp
 		group_eg_tests.cpp
 		output_gain_tests.cpp
