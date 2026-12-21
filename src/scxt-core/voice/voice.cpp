@@ -139,6 +139,8 @@ void Voice::voiceStarted()
     startBeat = engine->transport.timeInBeats;
     updateTransportPhasors();
     resetRetriggerPriors();
+    lastRestartSampleTrigger = 1.f;
+    lastRestartLoopTrigger = 1.f;
 
     // endpoints and modMatrix are popped in by Engine::initiateVoice before the voice runs.
     assert(endpoints);
@@ -476,6 +478,15 @@ template <bool OS> bool Voice::processWithOS()
     modMatrix->process();
 
     bool samplePlaying = datamodel::gateOpen(*endpoints->sampleTarget.playSampleP);
+
+    auto rsv = *endpoints->sampleTarget.restartSampleP;
+    auto rlv = *endpoints->sampleTarget.restartLoopP;
+    if (datamodel::triggerFires(lastRestartSampleTrigger, rsv))
+        restartSample();
+    else if (datamodel::triggerFires(lastRestartLoopTrigger, rlv))
+        restartLoop();
+    lastRestartSampleTrigger = rsv;
+    lastRestartLoopTrigger = rlv;
 
     if (firstSamplePlayback && samplePlaying)
     {
@@ -1154,6 +1165,42 @@ void Voice::initializeGenerator()
      */
     for (int i = 0; i < numGeneratorsActive; ++i)
         GD[i].blockSize = blockSize * (useOversampling ? 2 : 1);
+}
+
+void Voice::restartSample()
+{
+    for (int i = 0; i < numGeneratorsActive; ++i)
+    {
+        if (!Generator[i])
+            continue;
+        auto &gd = GD[i];
+        gd.loopDirection = gd.directionAtOutset;
+        gd.samplePos = gd.loopDirection < 0 ? gd.playbackUpperBound : gd.playbackLowerBound;
+        gd.sampleSubPos = 0;
+        gd.isFinished = false;
+        gd.loopCount = -1;
+        gd.isInLoop = false;
+        gd.hasLooped = false;
+        gd.positionWithinLoop = 0;
+        isGeneratorRunning[i] = true;
+        isAnyGeneratorRunning = true;
+    }
+    // the start position mod applies again on the next playing block
+    firstSamplePlayback = true;
+}
+
+void Voice::restartLoop()
+{
+    for (int i = 0; i < numGeneratorsActive; ++i)
+    {
+        auto &gd = GD[i];
+        if (!Generator[i] || !generatorLoopFlags[i].active || !gd.isInLoop || gd.isFinished)
+            continue;
+        gd.loopDirection = gd.directionAtOutset;
+        gd.samplePos = gd.loopDirection < 0 ? gd.loopUpperBound : gd.loopLowerBound;
+        gd.sampleSubPos = 0;
+        gd.positionWithinLoop = 0;
+    }
 }
 
 void Voice::refreshGeneratorBounds()
