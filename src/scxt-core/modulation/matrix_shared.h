@@ -346,6 +346,9 @@ template <typename TG, uint32_t gn> struct ProcessorTargetEndpointData
     }
 };
 
+// trigger and gate routes read their depth here; the matrix only ever reads it
+inline float depthIndependentUnitDepth{1.f};
+
 template <typename Matrix, typename P>
 void bindEl(Matrix &m, const P &payload, typename Matrix::TR::TargetIdentifier &tg,
             float &baseValue, const float *&p, const datamodel::pmd *providedMetadata = nullptr,
@@ -412,6 +415,7 @@ void bindEl(Matrix &m, const P &payload, typename Matrix::TR::TargetIdentifier &
                               ? *providedMetadata
                               : datamodel::describeValue(payload, baseValue, /*realtime*/ true);
         bool nonAdditive = tmd.hasSupportsMultiplicativeModulation();
+        bool depthIndependent = datamodel::isDepthIndependent(tmd);
 
         auto pt = m.getTargetValuePointer(tg);
         for (auto &r : m.routingValuePointers)
@@ -421,6 +425,8 @@ void bindEl(Matrix &m, const P &payload, typename Matrix::TR::TargetIdentifier &
                 r.depthScale = tmd.maxVal - tmd.minVal;
                 r.maxVal = tmd.maxVal;
                 r.minVal = tmd.minVal;
+                if (depthIndependent)
+                    r.depth = &depthIndependentUnitDepth;
                 if (!nonAdditive)
                 {
 #if BUILD_IS_DEBUG
@@ -443,7 +449,8 @@ void bindEl(Matrix &m, const P &payload, typename Matrix::TR::TargetIdentifier &
 
 // Persistent metadata for the (always percent) retrigger targets, so baseBind doesn't construct
 // a pmd on the audio thread. inline const -> built once at static-init, off the realtime thread.
-inline const datamodel::pmd retriggerMetadata = datamodel::pmd().withName("Retrigger").asPercent();
+inline const datamodel::pmd retriggerMetadata =
+    datamodel::withIsTrigger(datamodel::pmd().withName("Retrigger").asPercent());
 
 template <typename TG, uint32_t gn>
 template <typename M, typename EG>

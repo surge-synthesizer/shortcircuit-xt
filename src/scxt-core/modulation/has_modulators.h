@@ -29,6 +29,7 @@
 #define SCXT_SRC_SCXT_CORE_MODULATION_HAS_MODULATORS_H
 
 #include "configuration.h"
+#include "datamodel/metadata.h"
 
 #include <cmath>
 
@@ -133,13 +134,21 @@ template <typename T, size_t egsPerObject> struct HasModulators
     std::array<float, egsPerObject> lastEGRetrigger{};
     std::array<bool, lfosPerObject> doLFORetrigger{};
     std::array<float, lfosPerObject> lastLFORetrigger{};
+    // a source already up when the note starts is not a fresh trigger
+    void resetRetriggerPriors()
+    {
+        lastEGRetrigger.fill(1.f);
+        lastLFORetrigger.fill(1.f);
+        doEGRetrigger.fill(false);
+        doLFORetrigger.fill(false);
+    }
     template <typename Endpoints> void updateRetriggers(Endpoints *endpoints)
     {
         for (int i = 0; i < egsPerObject; ++i)
         {
             auto nrt = *(endpoints->egTarget[i].retriggerP);
             doEGRetrigger[i] = false;
-            if (lastEGRetrigger[i] < 0.5 && nrt > 0.5)
+            if (datamodel::triggerFires(lastEGRetrigger[i], nrt))
             {
                 doEGRetrigger[i] = true;
             }
@@ -149,7 +158,7 @@ template <typename T, size_t egsPerObject> struct HasModulators
         {
             auto nrt = *(endpoints->lfo[i].retriggerP);
             doLFORetrigger[i] = false;
-            if (lastLFORetrigger[i] < 0.5 && nrt > 0.5)
+            if (datamodel::triggerFires(lastLFORetrigger[i], nrt))
             {
                 doLFORetrigger[i] = true;
             }

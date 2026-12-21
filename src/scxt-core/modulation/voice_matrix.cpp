@@ -94,7 +94,7 @@ namespace
 const datamodel::pmd startPosMetadata =
     datamodel::pmd().asPercentBipolar().withName("Start Pos Adjustment");
 const datamodel::pmd playSampleMetadata =
-    datamodel::pmd().asOnOffBool().withName("Sample Playing Gate");
+    datamodel::withIsGate(datamodel::pmd().asOnOffBool().withName("Sample Playing Gate"));
 const datamodel::pmd pitchShiftMetadata =
     datamodel::pmd()
         .asSemitoneRange(-MatrixEndpoints::SampleTarget::pitchShiftRange,

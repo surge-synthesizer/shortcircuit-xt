@@ -32,6 +32,7 @@
 #include "connectors/PayloadDataAttachment.h"
 #include "sst/jucegui/components/GlyphPainter.h"
 #include "sst/jucegui/components/HSliderFilled.h"
+#include "sst/jucegui/components/Label.h"
 #include "sst/jucegui/components/MenuButton.h"
 #include "sst/jucegui/components/ToggleButton.h"
 #include "sst/jucegui/components/GlyphButton.h"
@@ -130,6 +131,8 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
     std::unique_ptr<jcmp::GlyphButton> modStyleButton;
 
     std::unique_ptr<jcmp::HSliderFilled> depth;
+    // trigger and gate targets ignore depth, so this stands in its slot
+    std::unique_ptr<jcmp::Label> depthIndependentLabel;
 
     bool allowsMultiplicative{false};
 
@@ -241,6 +244,9 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
 
         addAndMakeVisible(*depth);
 
+        depthIndependentLabel = std::make_unique<jcmp::Label>();
+        addChildComponent(*depthIndependentLabel);
+
         curve = std::make_unique<jcmp::MenuButton>();
         curve->setOnCallback([w = juce::Component::SafePointer(this)]() {
             if (w)
@@ -316,6 +322,7 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
         sqr(x1, 12);
         map(sourceVia, 90);
         sqr(x2, 12);
+        depthIndependentLabel->setBounds(b.withWidth(105));
         map(depth, 105, 0);
         depth->verticalReduction = 3; // retain the hit zone just shrink the paint
         sqr(a1, 12);
@@ -337,7 +344,10 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
         power->setVisible(sc);
         source->setVisible(sc);
         sourceVia->setVisible(sc);
-        depth->setVisible(sc);
+        auto dil = depthIndependentLabelText();
+        depth->setVisible(sc && dil.empty());
+        depthIndependentLabel->setVisible(sc && !dil.empty());
+        depthIndependentLabel->setText(dil);
         curve->setVisible(sc);
         target->setVisible(sc);
         x1->setVisible(sc);
@@ -455,6 +465,18 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
         }
 
         repaint();
+    }
+
+    std::string depthIndependentLabelText() const
+    {
+        const auto &ep = parent->routingTable.routes[index].extraPayload;
+        if (!ep.has_value())
+            return {};
+        if (datamodel::isTrigger(ep->targetMetadata))
+            return "On Rise from 0";
+        if (datamodel::isGate(ep->targetMetadata))
+            return "When > 0";
+        return {};
     }
 
     scxt::modulation::SourcePolarity sourcePolarity() const

@@ -138,6 +138,7 @@ void Voice::voiceStarted()
 
     startBeat = engine->transport.timeInBeats;
     updateTransportPhasors();
+    resetRetriggerPriors();
 
     // endpoints and modMatrix are popped in by Engine::initiateVoice before the voice runs.
     assert(endpoints);
@@ -474,7 +475,7 @@ template <bool OS> bool Voice::processWithOS()
     // TODO and probably just want to process the envelopes here
     modMatrix->process();
 
-    bool samplePlaying = *endpoints->sampleTarget.playSampleP > 0.1;
+    bool samplePlaying = datamodel::gateOpen(*endpoints->sampleTarget.playSampleP);
 
     if (firstSamplePlayback && samplePlaying)
     {
