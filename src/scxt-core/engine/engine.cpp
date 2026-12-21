@@ -71,6 +71,7 @@
 #include "SF.h"
 
 #include <filesystem>
+#include <iostream>
 #include <mutex>
 #include "messaging/client/client_serial.h"
 #include "feature_enums.h"
@@ -1969,6 +1970,18 @@ void Engine::onTransportUpdated()
     sharedUIMemoryState.transportDisplay.timepos = transport.timeInBeats;
 }
 
+// no home directory (a service with no HOME and no account): keep user data in a temp folder
+static fs::path noHomeFolder(const char *why)
+{
+    static const fs::path folder = [why] {
+        auto f = sst::plugininfra::paths::createTemporaryDirectory("ShortcircuitXT");
+        std::cerr << "Shortcircuit XT: " << why << ". Keeping user data in " << f.u8string()
+                  << " until it is cleared." << std::endl;
+        return f;
+    }();
+    return folder;
+}
+
 std::optional<fs::path> Engine::setupUserStorageDirectory()
 {
     auto installPath = sst::plugininfra::paths::sharedLibraryBinaryPath().parent_path();
@@ -2013,6 +2026,10 @@ std::optional<fs::path> Engine::setupUserStorageDirectory()
     }
     catch (const fs::filesystem_error &e)
     {
+    }
+    catch (const std::runtime_error &e)
+    {
+        return noHomeFolder(e.what());
     }
 
     try
