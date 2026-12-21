@@ -286,6 +286,11 @@ struct alignas(16) Voice : MoveableOnly<Voice>,
      */
     void refreshGeneratorBounds();
 
+    // sample restart targets, fired as their modulation rises off zero
+    void restartSample();
+    void restartLoop();
+    float lastRestartSampleTrigger{1.f}, lastRestartLoopTrigger{1.f};
+
     /**
      * Calculates the pitch of this voice with modulation, MPE, tuning etc in
      */

@@ -95,6 +95,10 @@ const datamodel::pmd startPosMetadata =
     datamodel::pmd().asPercentBipolar().withName("Start Pos Adjustment");
 const datamodel::pmd playSampleMetadata =
     datamodel::withIsGate(datamodel::pmd().asOnOffBool().withName("Sample Playing Gate"));
+const datamodel::pmd restartSampleMetadata =
+    datamodel::withIsTrigger(datamodel::pmd().asPercent().withName("Restart Sample"));
+const datamodel::pmd restartLoopMetadata =
+    datamodel::withIsTrigger(datamodel::pmd().asPercent().withName("Restart Loop"));
 const datamodel::pmd pitchShiftMetadata =
     datamodel::pmd()
         .asSemitoneRange(-MatrixEndpoints::SampleTarget::pitchShiftRange,
@@ -138,6 +142,8 @@ void MatrixEndpoints::SampleTarget::bind(Matrix &m, engine::Zone &z)
     shmo::bindEl(m, mt, playSampleT, zeroBase, oneBase, playSampleP, &playSampleMetadata);
     shmo::bindEl(m, mt, pitchShiftT, zeroBase, pitchShiftP, &pitchShiftMetadata);
     shmo::bindEl(m, mt, finePitchShiftT, zeroBase, finePitchShiftP, &finePitchShiftMetadata);
+    shmo::bindEl(m, mt, restartSampleT, zeroBase, restartSampleP, &restartSampleMetadata);
+    shmo::bindEl(m, mt, restartLoopT, zeroBase, restartLoopP, &restartLoopMetadata);
 }
 
 void MatrixEndpoints::ProcessorTarget::bind(scxt::voice::modulation::Matrix &m, engine::Zone &z)

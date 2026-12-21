@@ -249,11 +249,14 @@ struct MatrixEndpoints
         // ids are streamed, so this one keeps the name it had as sample tune
         static constexpr TG pitchShiftTId{'samp', 'tune', 0};
         static constexpr TG finePitchShiftTId{'samp', 'fine', 0};
+        static constexpr TG restartSampleTId{'samp', 'rsmp', 0};
+        static constexpr TG restartLoopTId{'samp', 'rlop', 0};
         static constexpr float pitchShiftRange{48.f};      // semitones
         static constexpr float finePitchShiftRange{100.f}; // cents
         SampleTarget(engine::Engine *e)
             : startPosT('samp', 'spos', 0), playSampleT('samp', 'plsm', 0),
-              pitchShiftT(pitchShiftTId), finePitchShiftT(finePitchShiftTId)
+              pitchShiftT(pitchShiftTId), finePitchShiftT(finePitchShiftTId),
+              restartSampleT(restartSampleTId), restartLoopT(restartLoopTId)
         {
             auto orderGuard = scxt::modulation::shared::ExplicitMenuOrder(e);
             registerVoiceModTarget(e, startPosT, "Sample", "Start Pos");
@@ -261,13 +264,16 @@ struct MatrixEndpoints
             orderGuard.separator();
             registerVoiceModTarget(e, pitchShiftT, "Sample", "Pitch Shift");
             registerVoiceModTarget(e, finePitchShiftT, "Sample", "Fine Pitch Shift");
+            orderGuard.separator();
+            registerVoiceModTarget(e, restartSampleT, "Sample", "Restart Sample");
+            registerVoiceModTarget(e, restartLoopT, "Sample", "Restart Loop");
         }
         void bind(Matrix &m, engine::Zone &z);
 
-        TG startPosT, playSampleT, pitchShiftT, finePitchShiftT;
+        TG startPosT, playSampleT, pitchShiftT, finePitchShiftT, restartSampleT, restartLoopT;
 
         const float *startPosP{nullptr}, *playSampleP{nullptr}, *pitchShiftP{nullptr},
-            *finePitchShiftP{nullptr};
+            *finePitchShiftP{nullptr}, *restartSampleP{nullptr}, *restartLoopP{nullptr};
 
         float zeroBase{0.f}; // this is a base zero value for things which are not in the mod map
         float oneBase{1.f};  // and this is for gates with a separate unmod value

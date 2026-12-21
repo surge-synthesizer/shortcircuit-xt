@@ -283,6 +283,73 @@ TEST_CASE("A gate opens on any positive value", "[modulation]")
     }
 }
 
+TEST_CASE("Restart Sample sends the playhead back to the start", "[modulation]")
+{
+    VoiceFixture f;
+    f.macroTo(ST::restartSampleTId, 0.1f);
+    f.macro(0.f);
+    f.noteOn();
+    f.blocks(100);
+
+    auto &gd = f.voice().GD[0];
+    auto before = gd.samplePos;
+    REQUIRE(before > gd.playbackLowerBound + 50 * (int)scxt::blockSize);
+
+    f.macro(0.3f);
+    f.blocks(1);
+    REQUIRE(gd.samplePos < before);
+    REQUIRE(gd.samplePos - gd.playbackLowerBound < 4 * (int)scxt::blockSize);
+
+    SECTION("Holding the source up does not restart it again")
+    {
+        f.blocks(100);
+        REQUIRE(gd.samplePos > gd.playbackLowerBound + 50 * (int)scxt::blockSize);
+    }
+}
+
+TEST_CASE("Restart Loop sends a looping playhead back to the loop start", "[modulation]")
+{
+    VoiceFixture f;
+    auto &vd = f.zone->variantData.variants[0];
+    auto len = (int64_t)f.zone->samplePointers[0]->sampleLengthPerChannel;
+    vd.loopActive = true;
+    vd.startLoop = len / 8;
+    vd.endLoop = len / 4;
+    REQUIRE(vd.endLoop - vd.startLoop > 100 * (int)scxt::blockSize);
+
+    f.macroTo(ST::restartLoopTId, 0.1f);
+    f.macro(0.f);
+    f.noteOn();
+
+    SECTION("Before the loop it does nothing")
+    {
+        f.blocks(2);
+        auto &gd = f.voice().GD[0];
+        REQUIRE_FALSE(gd.isInLoop);
+        auto before = gd.samplePos;
+        f.macro(0.3f);
+        f.blocks(1);
+        REQUIRE(gd.samplePos > before);
+    }
+
+    SECTION("Inside the loop it jumps to the loop start")
+    {
+        auto &gd = f.voice().GD[0];
+        auto mid = (gd.loopLowerBound + gd.loopUpperBound) / 2;
+        int guard{0};
+        while (!(gd.isInLoop && gd.samplePos > mid) && guard++ < 100000)
+            f.blocks(1);
+        REQUIRE(gd.isInLoop);
+        REQUIRE(gd.samplePos > mid);
+
+        f.macro(0.3f);
+        f.blocks(1);
+        REQUIRE(gd.isInLoop);
+        REQUIRE(gd.samplePos >= gd.loopLowerBound);
+        REQUIRE(gd.samplePos - gd.loopLowerBound < 4 * (int)scxt::blockSize);
+    }
+}
+
 TEST_CASE("Trigger and gate targets reach the mod pane flagged", "[modulation][ui]")
 {
     scxt::clients::console_ui::ConsoleHarness th;
@@ -309,6 +376,8 @@ TEST_CASE("Trigger and gate targets reach the mod pane flagged", "[modulation][u
     routeTo(1, playSample);
     routeTo(2, lfo1Retrigger);
     routeTo(3, ST::pitchShiftTId);
+    routeTo(4, ST::restartSampleTId);
+    routeTo(5, ST::restartLoopTId);
 
     REQUIRE(th.editor->lastZoneMatrix.has_value());
     const auto &routes = th.editor->lastZoneMatrix->routes;
@@ -324,5 +393,7 @@ TEST_CASE("Trigger and gate targets reach the mod pane flagged", "[modulation][u
     REQUIRE_FALSE(dm::isTrigger(md(1)));
     REQUIRE(dm::isTrigger(md(2)));
     REQUIRE_FALSE(dm::isDepthIndependent(md(3)));
+    REQUIRE(dm::isTrigger(md(4)));
+    REQUIRE(dm::isTrigger(md(5)));
 }
 } // namespace trigger_gate_target_test
