@@ -64,7 +64,7 @@ struct PartSidebar : juce::Component,
 
     std::unique_ptr<sst::jucegui::util::VisibilityParentWatcher> psbw;
 
-    PartSidebar(PartGroupSidebar *p) : partGroupSidebar(p), HasEditor(p->editor)
+    PartSidebar(PartGroupSidebar *p) : HasEditor(p->editor), partGroupSidebar(p)
     {
         psbw = std::make_unique<sst::jucegui::util::VisibilityParentWatcher>(this);
         viewport = std::make_unique<jcmp::Viewport>("Parts");
@@ -483,7 +483,7 @@ struct GroupZoneSidebarBase : juce::Component,
 
     T *asT() { return static_cast<T *>(this); }
 
-    GroupZoneSidebarBase(PartGroupSidebar *p) : partGroupSidebar(p), HasEditor(p->editor)
+    GroupZoneSidebarBase(PartGroupSidebar *p) : HasEditor(p->editor), partGroupSidebar(p)
     {
         // rows claim focus for the list, so the edit keys reach handleKeyCommand
         setWantsKeyboardFocus(true);
@@ -800,7 +800,6 @@ struct GroupZoneSidebarBase : juce::Component,
 
     void addGroup()
     {
-        auto &mc = partGroupSidebar->editor->msgCont;
         partGroupSidebar->sendToSerialization(cmsg::CreateGroup(editor->selectedPart));
     }
     // Copies the editor's selection into the tree. Rows read it as they paint,
@@ -1138,7 +1137,7 @@ void PartGroupSidebar::itemDropped(const SourceDetails &sd)
 }
 
 PartGroupSidebar::PartGroupSidebar(SCXTEditor *e)
-    : HasEditor(e), sst::jucegui::components::NamedPanel("Parts n Groups")
+    : sst::jucegui::components::NamedPanel("Parts n Groups"), HasEditor(e)
 {
     isTabbed = true;
     hasHamburger = true;

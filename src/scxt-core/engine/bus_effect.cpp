@@ -43,11 +43,14 @@
 #include "sst/effects/Bonsai.h"
 #include "sst/effects/TreeMonster.h"
 
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
-#pragma GCC diagnostic ignored                                                                     \
-    "-Wdeprecated-enum-float-conversion" // Ignore unused variable warnings
+#pragma GCC diagnostic ignored "-Wdeprecated-enum-float-conversion"
+#endif
 #include "sst/effects/NimbusImpl.h"
+#if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic pop
+#endif
 
 #include "sst/effects/RotarySpeaker.h"
 #include "sst/effects/EffectCoreDetails.h"
@@ -161,7 +164,7 @@ template <BusEffectImplProvider T> struct Impl : T
     Engine *engine{nullptr};
     BusEffectStorage *pes{nullptr};
     float *values{nullptr};
-    Impl(Engine *e, BusEffectStorage *f, float *v) : engine(e), pes(f), values(v), T(e, f, v)
+    Impl(Engine *e, BusEffectStorage *f, float *v) : T(e, f, v), engine(e), pes(f), values(v)
     {
         f->streamingVersion = T::streamingVersion;
     }
@@ -181,7 +184,7 @@ template <BusEffectImplProvider T> struct Impl : T
 
     datamodel::pmd paramAt(int i) const override { return T::paramAt(i); }
 
-    size_t silentSamplesLength() override
+    size_t getSilentSamplesLength() override
     {
         if constexpr (HasSilentSamplesLength<T>)
         {

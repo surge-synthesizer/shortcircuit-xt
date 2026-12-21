@@ -142,7 +142,7 @@ void Part::process(Engine &e)
             if (p && partEffectStorage[idx].isActive)
             {
                 p->process(defOut[0], defOut[1]);
-                silenceMax += p->silentSamplesLength();
+                silenceMax += p->getSilentSamplesLength();
             }
             idx++;
         }

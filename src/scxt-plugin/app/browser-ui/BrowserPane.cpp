@@ -220,11 +220,11 @@ struct DriveArea : juce::Component, HasEditor, juce::DragAndDropTarget
 
     BrowserPane *browserPane{nullptr};
     std::unique_ptr<sst::jucegui::components::ListView> listView;
-    DriveArea(BrowserPane *b, SCXTEditor *e) : browserPane(b), HasEditor(e)
+    DriveArea(BrowserPane *b, SCXTEditor *e) : HasEditor(e), browserPane(b)
     {
         listView = std::make_unique<sst::jucegui::components::ListView>();
         listView->getRowCount = [this]() { return (uint32_t)visibleRoots.size(); };
-        listView->getRowHeight = [this]() { return 18; };
+        listView->getRowHeight = []() { return 18; };
         listView->makeRowComponent = [this]() { return makeComponent(); };
         listView->assignComponentToRow = [this](const auto &c, auto r) {
             return assignComponentToRow(c, r);
@@ -334,7 +334,7 @@ struct DriveFSArea : juce::Component, HasEditor, KeyCommandTarget
 
     std::unique_ptr<jcmp::ListView> listView;
 
-    DriveFSArea(BrowserPane *b, SCXTEditor *e) : browserPane(b), HasEditor(e)
+    DriveFSArea(BrowserPane *b, SCXTEditor *e) : HasEditor(e), browserPane(b)
     {
         // rows hand focus here on click, so the arrow keys reach handleKeyCommand
         setWantsKeyboardFocus(true);
@@ -585,7 +585,7 @@ struct DevicesPane : HasEditor, juce::Component
     std::unique_ptr<DriveArea> driveArea;
     std::unique_ptr<DriveFSArea> driveFSArea;
     std::unique_ptr<jcmp::NamedPanelDivider> divider;
-    DevicesPane(BrowserPane *p) : browserPane(p), HasEditor(p->editor)
+    DevicesPane(BrowserPane *p) : HasEditor(p->editor), browserPane(p)
     {
         driveArea = std::make_unique<DriveArea>(p, editor);
         addAndMakeVisible(*driveArea);
@@ -1039,7 +1039,6 @@ struct DriveFSRowComponent : public juce::Component, WithSampleInfo
                 }
                 else
                 {
-                    auto &sa = entry.expandableAddress->sampleAddress;
                     jcmp::GlyphPainter::paintGlyph(g, gr, jcmp::GlyphPainter::FILE_MUSIC,
                                                    textColor.withAlpha(isSelected ? 1.f : 0.5f));
                 }
@@ -1391,11 +1390,11 @@ void DriveFSArea::setupListView()
     listView->selectionMode = jcmp::ListView::MULTI_SELECTION;
 
     listView->getRowCount = [this]() -> uint32_t { return contents.size(); };
-    listView->getRowHeight = [this]() { return 18; };
+    listView->getRowHeight = []() { return 18; };
     listView->makeRowComponent = [this]() {
         return std::make_unique<DriveFSRowComponent>(browserPane, this, listView.get());
     };
-    listView->assignComponentToRow = [this](const auto &c, auto r) {
+    listView->assignComponentToRow = [](const auto &c, auto r) {
         auto dfs = dynamic_cast<DriveFSRowComponent *>(c.get());
         if (dfs)
         {
@@ -1403,7 +1402,7 @@ void DriveFSArea::setupListView()
             dfs->repaint();
         }
     };
-    listView->setRowSelection = [this](const auto &c, auto r) {
+    listView->setRowSelection = [](const auto &c, auto r) {
         auto dfs = dynamic_cast<DriveFSRowComponent *>(c.get());
         if (dfs)
         {

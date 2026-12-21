@@ -65,6 +65,7 @@ endif()
 
 
 include(cmake/compiler-options.cmake)
+include(cmake/vendored-libs.cmake)
 include(cmake/CmakeRC.cmake)
 
 # Setup libraries

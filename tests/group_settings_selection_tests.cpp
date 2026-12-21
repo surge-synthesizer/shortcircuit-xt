@@ -166,7 +166,6 @@ TEST_CASE("Group settings menus span the selection", "[group-settings]")
 
     SECTION("glide from reaches every selected group and undoes")
     {
-        using grp_t = scxt::engine::Group;
         ThreeGroups f;
         f.send(cmsg::UpdateGroupOutputBoolValue({OI_OFF(glideFromRelease), true}));
         f.send(cmsg::UpdateGroupOutputBoolValue({OI_OFF(glideWhileGated), false}));

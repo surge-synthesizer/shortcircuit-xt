@@ -47,8 +47,8 @@ namespace scxt::engine
 {
 
 Group::Group(sst::basic_blocks::dsp::RNG &engineRNG)
-    : id(GroupID::next()), name(id.to_string()), endpoints{nullptr},
-      modulation::shared::HasModulators<Group, egsPerGroup>(this, engineRNG), osDownFilter(6, true)
+    : modulation::shared::HasModulators<Group, egsPerGroup>(this, engineRNG), id(GroupID::next()),
+      name(id.to_string()), osDownFilter(6, true), endpoints{nullptr}
 {
 }
 
@@ -238,7 +238,7 @@ template <bool OS> void Group::processWithOS(scxt::engine::Engine &e)
 
     modMatrix.process();
 
-    auto oAZ = activeZones;
+    [[maybe_unused]] auto oAZ = activeZones;
     rescanWeakRefs = 0;
     inZoneWalk = true;
     for (int i = 0; i < activeZones; ++i)

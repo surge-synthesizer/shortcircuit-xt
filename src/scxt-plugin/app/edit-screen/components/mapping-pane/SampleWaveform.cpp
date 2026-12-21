@@ -34,7 +34,7 @@
 namespace scxt::ui::app::edit_screen
 {
 
-SampleWaveform::SampleWaveform(VariantDisplay *d) : display(d), HasEditor(d->editor) {}
+SampleWaveform::SampleWaveform(VariantDisplay *d) : HasEditor(d->editor), display(d) {}
 
 bool SampleWaveform::isReversed() const
 {
@@ -145,7 +145,6 @@ int64_t SampleWaveform::sampleForXPixel(float xpos)
 
 int SampleWaveform::xPixelForSampleDistance(int64_t sampleDistance)
 {
-    auto r = getInsetBounds();
     auto &v = display->variantView.variants[display->selectedVariation];
     auto sample = editor->sampleManager.getSample(v.sampleID);
     if (sample)
@@ -245,7 +244,6 @@ void SampleWaveform::rebuildEnvelopePaths()
         auto downSampleForUI = [startSample, endSample, fac, &topLine, &bottomLine](auto *data) {
             using T = std::remove_pointer_t<decltype(data)>;
             double c = startSample;
-            int ct = 0;
             auto seedmx = std::numeric_limits<T>::min();
             auto seedmn = std::numeric_limits<T>::max();
 
@@ -278,7 +276,6 @@ void SampleWaveform::rebuildEnvelopePaths()
                     bottomLine.emplace_back(s, nmn);
 
                     c += fac;
-                    ct++;
                     mx = seedmx;
                     mn = seedmn;
                 }
@@ -726,8 +723,6 @@ void SampleWaveform::paint(juce::Graphics &g)
     {
         g.drawHorizontalLine((0.5 - vStart) * getHeight() * vZoom, 0, getWidth());
     }
-
-    auto l = samp->getSampleLength();
 
     auto ssp = xPixelForSample(v.startSample);
     auto esp = xPixelForSample(v.endSample);

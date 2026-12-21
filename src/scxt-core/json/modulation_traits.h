@@ -66,7 +66,6 @@ SC_STREAMDEF(scxt::modulation::modulators::CurveLFOStorage, SC_FROM({
                  addUnlessDefault<val_t>(v, "useenv", false, from.useenv);
              }),
              SC_TO({
-                 const auto &object = v.get_object();
                  findOrSet(v, "deform", 0.f, result.deform);
                  findOrSet(v, "angle", 0.f, result.angle);
                  findOrSet(v, "delay", 0.f, result.delay);
@@ -92,7 +91,6 @@ SC_STREAMDEF(scxt::modulation::modulators::EnvLFOStorage, SC_FROM({
                  addUnlessDefault<val_t>(v, "loop", false, from.loop);
              }),
              SC_TO({
-                 const auto &object = v.get_object();
                  findOrSet(v, "delay", 0.f, result.delay);
                  findOrSet(v, "attack", 0.f, result.attack);
                  findOrSet(v, "hold", 0.f, result.hold);
@@ -253,7 +251,6 @@ SC_STREAMDEF(scxt::modulation::ModulatorStorage, SC_FROM({
                  addUnlessDefault<val_t>(v, "cn", true, t.modulatorConsistent);
              }),
              SC_TO({
-                 const auto &object = v.get_object();
                  findIf(v, "modulatorShape", result.modulatorShape);
                  findIf(v, "triggerMode", result.triggerMode);
                  findIf(v, "rate", result.rate);
@@ -356,8 +353,6 @@ SC_STREAMDEF(scxt::voice::modulation::Matrix::RoutingTable::Routing, SC_FROM({
 
 SC_STREAMDEF(scxt::voice::modulation::Matrix::RoutingTable,
              SC_FROM({ v = {{"routes", t.routes}}; }), SC_TO({
-                 const auto &object = v.get_object();
-
                  std::fill(result.routes.begin(), result.routes.end(), rt_t::Routing());
                  if (v.find("routes"))
                  {
@@ -400,8 +395,6 @@ SC_STREAMDEF(scxt::modulation::GroupMatrix::RoutingTable::Routing, SC_FROM({
 
 SC_STREAMDEF(scxt::modulation::GroupMatrix::RoutingTable, SC_FROM({ v = {{"routes", t.routes}}; }),
              SC_TO({
-                 const auto &object = v.get_object();
-
                  std::fill(result.routes.begin(), result.routes.end(), rt_t::Routing());
                  if (v.find("routes"))
                  {

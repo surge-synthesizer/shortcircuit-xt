@@ -209,7 +209,7 @@ inline void doFullModStorageUpdateForGroupsOrZones(const fullModStoragePayload_t
                             ->modulatorStorage[which] = storage;
                     }
                 },
-                [storage = ms](auto &eng) {
+                [](auto &eng) {
                     auto lz = eng.getSelectionManager()->currentLeadZone(eng);
                     if (lz.has_value())
                     {
@@ -234,7 +234,7 @@ inline void doFullModStorageUpdateForGroupsOrZones(const fullModStoragePayload_t
                         grp->rePrepareAndBindGroupMatrix();
                     }
                 },
-                [storage = ms](auto &eng) {
+                [](auto &eng) {
                     auto lg = eng.getSelectionManager()->currentLeadGroup(eng);
                     if (lg.has_value())
                     {

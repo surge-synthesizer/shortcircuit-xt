@@ -777,7 +777,6 @@ juce::Rectangle<float> ZoneLayoutDisplay::rectangleForRange(int kL, int kH, int 
 juce::Rectangle<float> ZoneLayoutDisplay::rectangleForRangeSkipEnd(int kL, int kH, int vL, int vH)
 {
     auto lb = getLocalBounds().toFloat().withTrimmedTop(2.f);
-    auto displayRegion = lb;
 
     // OK so keys first
     auto normkL = 1.0 * kL / (ZoneLayoutKeyboard::lastMidiNote - ZoneLayoutKeyboard::firstMidiNote);
@@ -825,7 +824,6 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
     // Draw the background
     {
         auto lb = getLocalBounds().toFloat().withTrimmedTop(1.f);
-        auto displayRegion = lb;
 
         auto dashCol = editor->themeColor(theme::ColorMap::generic_content_low, 0.4f);
         g.setColour(dashCol);
@@ -917,10 +915,6 @@ void ZoneLayoutDisplay::paint(juce::Graphics &g)
         {
             if (!(z.address == sel))
                 continue;
-
-            const auto &kb = z.kr;
-            const auto &vel = z.vr;
-            const auto &name = z.name;
 
             auto selZoneColor = editor->themeColor(theme::ColorMap::accent_1a);
             auto borderColor = selZoneColor;
@@ -1286,7 +1280,6 @@ void ZoneLayoutDisplay::labelZoneRectangle(juce::Graphics &g, const juce::Rectan
     auto ga = glyphArrangementCache[txt];
     auto bb = glyphBBCache[txt];
 
-    auto zoomedAway = getLocalBounds().contains(rIn.toNearestInt());
     auto rr = getLocalBounds().getIntersection(rIn.toNearestInt());
 
     bool horiz{true};
@@ -1408,7 +1401,6 @@ juce::Rectangle<float> ZoneLayoutDisplay::drawZone(juce::Graphics &g,
 {
     const auto &kb = z.kr;
     const auto &vel = z.vr;
-    const auto &name = z.name;
 
     auto c1{selZoneColor.withAlpha(0.f)};
     auto c2{selZoneColor.withAlpha(0.5f)};
@@ -1453,7 +1445,6 @@ juce::Rectangle<float> ZoneLayoutDisplay::drawZone(juce::Graphics &g,
             float xRange{r.getWidth()};
             float yRange{r.getHeight()};
             double scaleY{yRange / xRange};
-            double transY{(1 - scaleY) * r.getHeight()};
             double transY2{(1 - scaleY) * r.getBottom()};
 
             juce::ColourGradient grad{c2,       r.getRight(),  r.getBottom(), c1,

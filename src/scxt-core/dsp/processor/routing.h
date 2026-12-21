@@ -497,8 +497,6 @@ void processPar3Pattern(PitchPtr fpitch, Processor *processors[engine::processor
 {
     namespace mech = sst::basic_blocks::mechanics;
 
-    bool processed = false;
-
     if (anyActive(processors, 0, 1, 2))
     {
         bool m1 = chainIsMono;

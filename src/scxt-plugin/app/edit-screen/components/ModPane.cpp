@@ -258,7 +258,7 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
 
         auto mg = [this](auto g) {
             auto r = std::make_unique<jcmp::GlyphPainter>(g);
-            addAndMakeVisible(*r);
+            this->addAndMakeVisible(*r);
             return r;
         };
         x1 = mg(jcmp::GlyphPainter::CLOSE);
@@ -920,11 +920,10 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
     struct ModDepthTypein : shared::MenuValueTypeinBase
     {
         ModRow *row{nullptr};
-        ModDepthTypein(SCXTEditor *e, ModRow *r) : row(r), shared::MenuValueTypeinBase(e) {}
+        ModDepthTypein(SCXTEditor *e, ModRow *r) : shared::MenuValueTypeinBase(e), row(r) {}
 
         std::string getInitialText() const override
         {
-            auto dv = row->depthAttachment->getValue();
             auto ep = row->parent->routingTable.routes[row->index].extraPayload;
             if (!ep.has_value())
                 return "Error";

@@ -205,15 +205,11 @@ void AboutScreen::paint(juce::Graphics &g)
     float iconScale = 4.0;
     float iconHeight = 80; // iconHeight returns wrong thing?
     float iconWidth = 78;  // iconHeight returns wrong thing?
-    float iconTransX = 00;
-    float iconTransY = -10;
     auto cp = getLocalBounds().getCentre();
     cp.y -= 50;
 
     {
         auto gs = juce::Graphics::ScopedSaveState(g);
-        auto c = (getHeight() - iconHeight * iconScale) / 2.0;
-
         g.addTransform(juce::AffineTransform().scaled(iconScale).translated(
             cp.x - iconWidth * iconScale / 2, cp.y - iconHeight * iconScale / 2));
 
@@ -301,8 +297,6 @@ void AboutScreen::resized()
 
     int margin = 5;
     auto ba = getLocalBounds().reduced(margin).withHeight(buttonSize).withWidth(buttonSize);
-
-    int x = 9; // number of iconized links
 
     buttonRects[0] = ba.translated(getWidth() - (margin + buttonSize) * numButtons, 0);
 

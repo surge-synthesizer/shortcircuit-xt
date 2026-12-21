@@ -53,7 +53,7 @@ struct WorkItemLineItem : juce::Component, HasEditor
     std::unique_ptr<sst::jucegui::components::TextPushButton> okButton;
 
     WorkItemLineItem(MissingResolutionScreen *parent, int index)
-        : parent(parent), HasEditor(parent->editor), index(index)
+        : HasEditor(parent->editor), parent(parent), index(index)
     {
         okButton = std::make_unique<jcmp::TextPushButton>();
         okButton->setLabel("Resolve");
@@ -104,7 +104,7 @@ struct Contents : juce::Component, HasEditor
 
     std::vector<std::unique_ptr<WorkItemLineItem>> workItemComps;
 
-    Contents(MissingResolutionScreen *p, SCXTEditor *e) : parent(p), HasEditor(e)
+    Contents(MissingResolutionScreen *p, SCXTEditor *e) : HasEditor(e), parent(p)
     {
         okButton = std::make_unique<sst::jucegui::components::TextPushButton>();
         okButton->setLabel("OK");

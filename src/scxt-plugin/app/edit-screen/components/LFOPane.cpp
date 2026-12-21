@@ -97,12 +97,9 @@ struct StepLFOPane : juce::Component, app::HasEditor
             auto bgq = ed->themeColor(theme::ColorMap::accent_2a_alpha_a);
             auto boxc = ed->themeColor(theme::ColorMap::generic_content_low);
             auto valc = ed->themeColor(theme::ColorMap::accent_2b);
-            auto valhovc = valc.brighter(0.1);
 
             auto hanc = ed->themeColor(theme::ColorMap::accent_2a);
-            auto hanhovc = hanc.brighter(0.1);
 
-            int sp = modulation::modulators::StepLFOStorage::stepLfoSteps;
             auto &ls = parent->modulatorStorageData[parent->selectedTab].stepLfoStorage;
             auto w = getWidth() * 1.f / ls.repeat;
             auto bx = getLocalBounds().toFloat().withWidth(w);
@@ -182,7 +179,7 @@ struct StepLFOPane : juce::Component, app::HasEditor
             LfoPane *parent{nullptr};
             int idx;
             StepMenuTypein(SCXTEditor *e, int idx, LfoPane *r)
-                : parent(r), shared::MenuValueTypeinBase(e), idx(idx)
+                : shared::MenuValueTypeinBase(e), parent(r), idx(idx)
             {
             }
             std::string getInitialText() const override
@@ -288,7 +285,7 @@ struct StepLFOPane : juce::Component, app::HasEditor
     std::unique_ptr<StepRender> stepRender;
 
     LfoPane *parent{nullptr};
-    StepLFOPane(LfoPane *p) : parent(p), HasEditor(p->editor)
+    StepLFOPane(LfoPane *p) : HasEditor(p->editor), parent(p)
     {
         stepRender = std::make_unique<StepRender>(parent);
         addAndMakeVisible(*stepRender);
@@ -300,8 +297,6 @@ struct StepLFOPane : juce::Component, app::HasEditor
                                                   cmsg::UpdateZoneOrGroupModStorageBoolValue>;
         using ifac = connectors::SingleValueFactory<LfoPane::int16Attachment_t,
                                                     cmsg::UpdateZoneOrGroupModStorageInt16TValue>;
-
-        typedef LfoPane::attachment_t attachment_t;
 
         auto &ms = parent->modulatorStorageData[parent->selectedTab];
         auto &ls = ms.stepLfoStorage;
@@ -416,17 +411,11 @@ struct StepLFOPane : juce::Component, app::HasEditor
 
     void resized() override
     {
-        auto knobReg = 58;
         auto b = getLocalBounds();
 
         stepRender->setBounds(b.withTrimmedTop(b.getHeight() / 2));
-        auto knobw = knobReg - 16;
-        auto bot = b.withTrimmedTop(b.getHeight() - knobReg);
-
         auto buttonH = BUTTON_H;
         cycleB->setBounds(0, b.getHeight() / 2 - MG - buttonH, b.getWidth() / 4, buttonH);
-
-        auto bx = bot.withWidth(knobw).translated(knobw * 2 + MG, 0);
 
         auto lbHt = 15;
         // Knobs
@@ -500,7 +489,6 @@ struct CurveLFOPane : juce::Component, HasEditor
 
             // msCopy.rate = 1.;
             auto sr{48000};
-            auto ds{10};
             curveLfo.assign(&msCopy, &dummyTransport);
             curveLfo.setSampleRate(sr);
             curveLfo.attack(msCopy.start_phase, msCopy.curveLfoStorage.delay,
@@ -523,7 +511,7 @@ struct CurveLFOPane : juce::Component, HasEditor
         }
     };
 
-    CurveLFOPane(LfoPane *p) : parent(p), HasEditor(p->editor)
+    CurveLFOPane(LfoPane *p) : HasEditor(p->editor), parent(p)
     {
         assert(parent);
         using fac = connectors::SingleValueFactory<LfoPane::attachment_t,
@@ -736,7 +724,7 @@ struct ENVLFOPane : juce::Component, HasEditor
     std::unique_ptr<ENVPlotData> envData;
     std::unique_ptr<jcmp::CompactPlot> envDraw;
 
-    ENVLFOPane(LfoPane *p) : parent(p), HasEditor(p->editor)
+    ENVLFOPane(LfoPane *p) : HasEditor(p->editor), parent(p)
     {
         assert(parent);
         envDraw = std::make_unique<jcmp::CompactPlot>();
@@ -886,7 +874,7 @@ struct MiscPanel : juce::Component, HasEditor
     modulation::MiscSourceStorage &ms;
     bool forZone{true};
     MiscPanel(bool forZone, HasEditor *pe, modulation::MiscSourceStorage &s)
-        : forZone(forZone), ms(s), HasEditor(pe->editor)
+        : HasEditor(pe->editor), ms(s), forZone(forZone)
     {
         buildComponents();
     }
@@ -1652,7 +1640,6 @@ struct ConsistencyLFOPane : juce::Component
 
     void visibilityChanged() override
     {
-        auto &ms = parent->modulatorStorageData[parent->selectedTab];
         if (isVisible())
         {
             conButton->setLabel("Set all LFO shapes to " +
@@ -1947,7 +1934,6 @@ void LfoPane::updateTriggerDependentUI()
 
 void LfoPane::showModulatorShapeMenu()
 {
-    auto &ms = modulatorStorageData[selectedTab];
     auto pmd = scxt::datamodel::describeValue(modulatorStorageData[selectedTab],
                                               modulatorStorageData[selectedTab].modulatorShape);
 
@@ -2077,7 +2063,6 @@ void LfoPane::unstreamFromJSON(const std::string &json)
         auto jv = std::move(consumer.value);
         jv.to(versionedStorage);
 
-        auto &config = std::get<0>(versionedStorage);
         auto &ms = std::get<1>(versionedStorage);
 
         modulatorStorageData[selectedTab] = ms;

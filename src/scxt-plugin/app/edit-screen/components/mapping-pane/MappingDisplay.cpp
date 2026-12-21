@@ -139,8 +139,7 @@ MappingDisplay::MappingDisplay(MacroMappingVariantPane *p)
                 origOnEndEdit();
         };
     };
-    auto iAddConstrained = [this, iAdd](auto &v, auto &a, auto &w,
-                                        std::function<bool(int)> accept) {
+    auto iAddConstrained = [iAdd](auto &v, auto &a, auto &w, std::function<bool(int)> accept) {
         iAdd(v, a, w);
         connectors::addGuiStepBeforeSend(*a, [&aWrite = a, accept](const auto &a) {
             if (!accept(aWrite->value))
@@ -1336,7 +1335,6 @@ MappingDisplay::applyDeltaToSelectedZones(engine::Zone::ChangeDimension dim, int
     {
         if (editor->isSelected(z.address))
         {
-            auto pdx = deltaX;
             adjustDeltasToMakeSureTheyWillFit(dim, deltaX, deltaY, z.kr, z.vr);
         }
     }

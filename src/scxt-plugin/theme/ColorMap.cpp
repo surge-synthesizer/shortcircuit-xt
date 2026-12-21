@@ -147,7 +147,6 @@ struct StdMapColormap : ColorMap
         if (alpha == 1.f)
             return res;
 
-        auto alp = res.getAlpha();
         auto nalp = res.getAlpha() * 1.f / 255 * alpha;
         return res.withAlpha(nalp);
     }

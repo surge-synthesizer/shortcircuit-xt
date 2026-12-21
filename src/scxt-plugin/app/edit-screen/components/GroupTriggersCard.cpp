@@ -156,7 +156,7 @@ struct GroupTriggersCard::ConditionRow : juce::Component, HasEditor
     int index{-1};
     bool withCondition{false};
     ConditionRow(GroupTriggersCard *p, int index, bool withCond)
-        : parent(p), index(index), withCondition(withCond), HasEditor(p)
+        : HasEditor(p), parent(p), index(index), withCondition(withCond)
     {
         activeA = std::make_unique<booleanAttachment_t>(
             "Active",

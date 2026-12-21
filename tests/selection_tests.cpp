@@ -60,8 +60,6 @@ TEST_CASE("Create five zones then multi-select")
 
     using abz = cmsg::AddBlankZone;
     using zad = scxt::selection::SelectionManager::ZoneAddress;
-    using asa = cmsg::ApplySelectActions;
-    using sac = scxt::selection::SelectionManager::SelectActionContents;
 
     auto sel = [&th](auto p, auto g, auto z, auto s, auto d, auto ld) {
         th.sendToSerialization(cmsg::ApplySelectActions({{p, g, z, s, d, ld}}));

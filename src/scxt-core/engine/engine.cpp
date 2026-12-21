@@ -613,7 +613,7 @@ void Engine::drainSerialToEngineQueue()
 
 void Engine::assertActiveVoiceCount()
 {
-    uint32_t res{0};
+    [[maybe_unused]] uint32_t res{0};
     for (const auto v : voices)
     {
         if (v)
@@ -888,8 +888,7 @@ void Engine::loadCompoundElementIntoSelectedPartAndGroup(const sample::compound:
         {
             // TODO ok this refresh and restart is a bit unsatisfactory
             messageController->stopAudioThreadThenRunOnSerial([this, p](const auto &) {
-                auto res =
-                    sf2_support::importSF2(p.sampleAddress.path, *this, p.sampleAddress.preset);
+                sf2_support::importSF2(p.sampleAddress.path, *this, p.sampleAddress.preset);
                 messageController->restartAudioThreadFromSerial();
                 serializationSendToClient(messaging::client::s2c_send_pgz_structure,
                                           getPartGroupZoneStructure(), *messageController);
@@ -912,8 +911,7 @@ void Engine::loadCompoundElementIntoSelectedPartAndGroup(const sample::compound:
         if (extensionMatches(p.sampleAddress.path, ".gig"))
         {
             messageController->stopAudioThreadThenRunOnSerial([this, p](const auto &) {
-                auto res =
-                    gig_support::importGIG(p.sampleAddress.path, *this, p.sampleAddress.preset);
+                gig_support::importGIG(p.sampleAddress.path, *this, p.sampleAddress.preset);
                 messageController->restartAudioThreadFromSerial();
                 serializationSendToClient(messaging::client::s2c_send_pgz_structure,
                                           getPartGroupZoneStructure(), *messageController);
@@ -923,7 +921,7 @@ void Engine::loadCompoundElementIntoSelectedPartAndGroup(const sample::compound:
         if (extensionMatches(p.sampleAddress.path, ".akp"))
         {
             messageController->stopAudioThreadThenRunOnSerial([this, p](const auto &) {
-                auto res = akai_support::importAKP(p.sampleAddress.path, *this);
+                akai_support::importAKP(p.sampleAddress.path, *this);
                 messageController->restartAudioThreadFromSerial();
                 serializationSendToClient(messaging::client::s2c_send_pgz_structure,
                                           getPartGroupZoneStructure(), *messageController);

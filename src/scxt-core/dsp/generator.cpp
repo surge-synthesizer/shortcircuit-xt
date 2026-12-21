@@ -246,8 +246,6 @@ void KernelOp<InterpolationTypes::Linear, T>::Process(
     auto readSampleL{ks.ReadSample[0]};
     auto readFadeSampleL{ks.ReadFadeSample[0]};
     auto OutputL{ks.Output[0]};
-    auto SamplePos{ks.SamplePos};
-    auto m0{ks.m0};
     auto i{ks.i};
 
     auto f_subPos = (float)(ks.SampleSubPos);

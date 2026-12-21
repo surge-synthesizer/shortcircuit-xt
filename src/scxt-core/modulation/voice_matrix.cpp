@@ -589,10 +589,10 @@ MatrixEndpoints::LFOTarget::LFOTarget(engine::Engine *e, uint32_t p)
 }
 
 MatrixEndpoints::Sources::Sources(engine::Engine *e)
-    : lfoSources(e), glfoSources(e, "Group", "GLFO"), midiCCSources(e), midiSources(e),
-      noteExpressions(e), egSources{{eg1SId, eg2SId, eg3SId, eg4SId, eg5SId}}, transportSources(e),
-      rngSources(e), envFollowerSources(e), macroSources(e), mpeSources(e), voiceSources(e),
-      keyAndPitchSources(e)
+    : lfoSources(e), glfoSources(e, "Group", "GLFO"), midiCCSources(e), keyAndPitchSources(e),
+      midiSources(e), mpeSources(e), noteExpressions(e), voiceSources(e), transportSources(e),
+      rngSources(e), envFollowerSources(e), macroSources(e),
+      egSources{{eg1SId, eg2SId, eg3SId, eg4SId, eg5SId}}
 {
     registerVoiceModSource(e, egSources[0], "EG", "AEG");
     for (int i = 1; i < egsPerZone; ++i)

@@ -267,7 +267,7 @@ doClearVariantAmplitudeNormalization(const clearVariantAmplitudeNormalizationPay
                 eng.getPatch()->getPart(p)->getGroup(g)->getZone(z)->clearNormalizedSampleLevel(
                     idx);
             },
-            [p = ps, g = gs, z = zs](auto &e) {
+            [](auto &e) {
                 SCLOG_ONCE_IF(debug,
                               "Clear variant norm could be optimized to not sending so much back");
                 e.sendFullRefreshToClient();
@@ -408,7 +408,6 @@ using deleteVariantPayload_t = int;
 inline void doDeleteVariant(const deleteVariantPayload_t &payload, engine::Engine &engine,
                             MessageController &cont)
 {
-    const auto &samples = payload;
     auto sz = engine.getSelectionManager()->currentLeadZone(engine);
     if (sz.has_value())
     {
@@ -420,7 +419,7 @@ inline void doDeleteVariant(const deleteVariantPayload_t &payload, engine::Engin
                 const auto &zone = eng.getPatch()->getPart(p)->getGroup(g)->getZone(z);
                 zone->deleteVariant(var);
             },
-            [p = ps, g = gs, z = zs](auto &e) {
+            [](auto &e) {
                 // no unreferenced-sample purge here; undo of the delete
                 // needs the sample to stay resident
                 SCLOG_ONCE_IF(debug,

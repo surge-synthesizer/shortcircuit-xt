@@ -42,7 +42,6 @@ namespace scxt::json
 // This was written before SC_STREAM_ENUM and i didn't want to
 // break streaming at the ALPHA point which is why it is a bit odd.
 SC_STREAMDEF(scxt::sample::Sample::SourceType, SC_FROM({
-                 static constexpr const char *key = "sourceType";
                  /* Remember this is a bit funky - hand unstream below too */
                  switch (from)
                  {

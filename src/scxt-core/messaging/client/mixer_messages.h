@@ -74,7 +74,7 @@ inline void setBusEffectToType(const setBusEffectToType_t &payload, engine::Engi
                                                               (engine::AvailableBusEffects)type);
             }
         },
-        [p = payload, &cont](auto &e) {
+        [p = payload](auto &e) {
             auto [bus, part, fxslot, type] = p;
             if (bus >= 0)
             {

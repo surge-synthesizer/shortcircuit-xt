@@ -120,7 +120,7 @@ void Bus::process()
         {
             if (fx && busEffectStorage[idx].isActive)
             {
-                silenceMaxSelf += fx->silentSamplesLength();
+                silenceMaxSelf += fx->getSilentSamplesLength();
             }
             idx++;
         }
@@ -165,7 +165,7 @@ void Bus::process()
         if (fx && busEffectStorage[idx].isActive)
         {
             fx->process(output[0], output[1]);
-            silenceMaxSelf += fx->silentSamplesLength();
+            silenceMaxSelf += fx->getSilentSamplesLength();
         }
         idx++;
     }

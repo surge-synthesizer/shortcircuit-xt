@@ -39,7 +39,7 @@ namespace scxt::voice
 {
 
 Voice::Voice(engine::Engine *e, engine::Zone *z)
-    : scxt::modulation::shared::HasModulators<Voice, egsPerZone>(this, e->rng), engine(e), zone(z),
+    : scxt::modulation::shared::HasModulators<Voice, egsPerZone>(this, e->rng), zone(z), engine(e),
       sampleIndex(zone->sampleIndex), halfRate(6, true), endpoints(nullptr) // see comment
 {
     assert(zone);
@@ -554,7 +554,7 @@ template <bool OS> bool Voice::processWithOS()
                 auto gidx = idx - firstIndex;
                 if (isGeneratorRunning[gidx])
                 {
-                    auto &s = zone->samplePointers[idx];
+                    [[maybe_unused]] auto &s = zone->samplePointers[idx];
                     assert(s);
 
                     if (gidx == 0)
@@ -632,8 +632,6 @@ template <bool OS> bool Voice::processWithOS()
         fpitch -= 69;
         memset(output, 0, sizeof(output));
     }
-
-    float tempbuf alignas(16)[2][BLOCK_SIZE << 1], postfader_buf alignas(16)[2][BLOCK_SIZE << 1];
 
     /*
      * Alright so time to document the logic. Remember all processors are required to do
@@ -1387,8 +1385,8 @@ void Voice::initializeProcessors()
 
 void Voice::updateTransportPhasors()
 {
-    auto bt = engine->transport.timeInBeats - startBeat;
 #if 0
+    auto bt = engine->transport.timeInBeats - startBeat;
     float mul = 1 << ((numTransportPhasors - 1) / 2);
     for (int i = 0; i < numTransportPhasors; ++i)
     {

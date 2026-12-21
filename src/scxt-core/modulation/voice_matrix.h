@@ -118,13 +118,13 @@ struct MatrixEndpoints
     using SR = MatrixConfig::SourceIdentifier;
 
     MatrixEndpoints(engine::Engine *e)
-        : egTarget{sst::cpputils::make_array_bind_last_index<EGTarget, scxt::egsPerZone>(e)},
-          lfo{sst::cpputils::make_array_bind_last_index<LFOTarget, scxt::lfosPerZone>(e)},
-          selfModulation(e),
+        : lfo{sst::cpputils::make_array_bind_last_index<LFOTarget, scxt::lfosPerZone>(e)},
+          egTarget{sst::cpputils::make_array_bind_last_index<EGTarget, scxt::egsPerZone>(e)},
+          mappingTarget(e), outputTarget(e),
           processorTarget{
               sst::cpputils::make_array_bind_last_index<ProcessorTarget,
                                                         scxt::processorsPerZoneAndGroup>(e)},
-          mappingTarget(e), outputTarget(e), sampleTarget(e), sources(e)
+          selfModulation(e), sampleTarget(e), sources(e)
     {
     }
 
@@ -445,8 +445,8 @@ struct MatrixEndpoints
                 : isGated(isGatedSId), isReleased(isReleasedSId), alternate(alternateSId),
                   alternateBipolar(alternateBipolarSId), alternateRotation(alternateRotationSId),
                   variantCount(variantCountSId), variantCountFraction(variantCountFractionSId),
-                  loopPercentage(loopPercentageSId), loopCount(loopCountSId),
-                  isLooping(isLoopingSId), samplePercentage(samplePercentageSId),
+                  isLooping(isLoopingSId), loopPercentage(loopPercentageSId),
+                  samplePercentage(samplePercentageSId), loopCount(loopCountSId),
                   releaseCountdown(releaseCountdownSId)
             {
                 registerVoiceModSource(e, isGated, "Voice", "Is Gated");

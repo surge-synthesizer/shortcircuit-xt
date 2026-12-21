@@ -299,7 +299,6 @@ ChannelStrip::ChannelStrip(SCXTEditor *e, MixerScreen *m, int bi, BusType t)
         soloAtt =
             std::make_unique<boolattachment_t>("Solo", onChange, mixer->busSendData[busIndex].solo);
         soloAtt->andThenOnGui([w = juce::Component::SafePointer(this)](auto &a) {
-            auto v = a.value;
             if (!w)
                 return;
             w->mixer->adjustChannelStripSoloMute();

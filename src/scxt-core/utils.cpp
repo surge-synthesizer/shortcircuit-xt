@@ -95,7 +95,7 @@ std::string getFullLog()
     {
         // TODO - obviously this sucks
         std::lock_guard<std::mutex> g(scxt::logMutex);
-        for (const auto row : scxt::logMessages)
+        for (const auto &row : scxt::logMessages)
             oss << row;
     }
     return oss.str();

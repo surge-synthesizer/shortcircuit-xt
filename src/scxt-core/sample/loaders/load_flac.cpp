@@ -45,7 +45,7 @@ template <class T> class SampleFLACDecoderBase : public T
     Sample *sample{nullptr};
     SampleFLACDecoderBase(Sample *s) : FLAC::Decoder::File(), sample(s) {}
     SampleFLACDecoderBase(Sample *s, size_t cs)
-        : FLAC::Decoder::File(), collectedSize{cs}, sample(s)
+        : FLAC::Decoder::File(), sample(s), collectedSize{cs}
     {
     }
 

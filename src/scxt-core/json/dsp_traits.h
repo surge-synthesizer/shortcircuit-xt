@@ -71,7 +71,6 @@ SC_STREAMDEF(
     }),
     SC_TO({
         auto &result = to;
-        const auto &object = v.get_object();
 
         std::string type;
         findOrSet(v, {"t", "type"},

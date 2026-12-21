@@ -402,7 +402,6 @@ SCXTPlugin::process_nonblock(const clap_process *process) SST_CPPUTILS_NONBLOCKI
                 {
                     auto begin = msgopt->payload.mix.u[0];
                     auto parm = msgopt->payload.mix.u[1];
-                    auto val = msgopt->payload.mix.f[0];
 
                     auto evt = clap_event_param_gesture();
                     evt.header.size = sizeof(clap_event_param_gesture);

@@ -81,9 +81,9 @@ struct InstrumentPrompt : sst::jucegui::screens::ModalBase
         p.addSectionHeader("Select Instrument");
         p.addSeparator();
         int idx{0};
-        for (auto &i : instruments)
+        for (const auto &inst : instruments)
         {
-            p.addItem(instruments[idx].name, [this, ci = idx]() {
+            p.addItem(inst.name, [this, ci = idx]() {
                 selInstrument = ci;
                 multiInst->setLabel(instruments[ci].name);
             });

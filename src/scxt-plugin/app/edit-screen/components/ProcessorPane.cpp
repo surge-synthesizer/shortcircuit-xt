@@ -62,7 +62,7 @@ namespace cmsg = scxt::messaging::client;
 namespace jcmp = sst::jucegui::components;
 
 ProcessorPane::ProcessorPane(SCXTEditor *e, int index, bool fz)
-    : HasEditor(e), jcmp::NamedPanel("PROCESSOR " + std::to_string(index + 1)), index(index),
+    : jcmp::NamedPanel("PROCESSOR " + std::to_string(index + 1)), HasEditor(e), index(index),
       forZone(fz)
 {
     setContentAreaComponent(std::make_unique<juce::Component>());

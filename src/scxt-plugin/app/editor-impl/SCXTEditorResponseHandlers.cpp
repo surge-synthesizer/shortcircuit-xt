@@ -411,7 +411,6 @@ void SCXTEditorReceiver::onBusOrPartEffectFullData(
 void SCXTEditorReceiver::onBusOrPartSendData(const scxt::messaging::client::busSendData_t &d)
 {
     auto busi = std::get<0>(d);
-    auto parti = std::get<1>(d);
     if (busi >= 0 && editor.mixerScreen)
     {
         const auto &busd = std::get<2>(d);

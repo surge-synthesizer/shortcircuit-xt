@@ -200,7 +200,7 @@ bool Sample::parse_aiff(void *data, size_t filesize)
         return false;
     }
     uint32_t offset = sst::basic_blocks::mechanics::swap_endian_32(mf.ReadDWORD());
-    uint32_t blocksize = sst::basic_blocks::mechanics::swap_endian_32(mf.ReadDWORD());
+    mf.ReadDWORD();                                          // block size
     mf.SeekI(offset, scxt::sample::loaders::mf_FromCurrent); // skip alignment padding
 
     // SSND chunk content is: 4-byte offset + 4-byte blockSize + `offset` bytes

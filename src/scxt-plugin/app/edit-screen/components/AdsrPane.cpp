@@ -38,7 +38,7 @@ namespace cmsg = scxt::messaging::client;
 namespace comp = sst::jucegui::components;
 
 AdsrPane::AdsrPane(SCXTEditor *e, int idx, bool fz)
-    : HasEditor(e), sst::jucegui::components::NamedPanel(idx == 0 ? "AMP EG" : "EG 2"), index(idx),
+    : sst::jucegui::components::NamedPanel(idx == 0 ? "AMP EG" : "EG 2"), HasEditor(e), index(idx),
       forZone(fz)
 {
     setContentAreaComponent(std::make_unique<juce::Component>());

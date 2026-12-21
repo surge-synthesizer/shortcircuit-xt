@@ -844,7 +844,6 @@ bool savePart(const fs::path &p, scxt::engine::Engine &e, int part, patch_io::Sa
         auto &pt = e.getPatch()->getPart(part);
 
         // the part takes the name of the file, and the file carries it
-        auto priorName = pt->names;
         auto stem = riffPath.filename().replace_extension("").u8string();
         snprintf(pt->names.name, sizeof(pt->names.name), "%s", stem.c_str());
 

@@ -189,7 +189,7 @@ void addUnlessDefault(V &v, const std::string &key, const R &defVal, const R &va
         template <template <typename...> class Traits>                                             \
         static void assign(tao::json::basic_value<Traits> &v, const rt_t &from)                    \
         {                                                                                          \
-            using val_t = tao::json::basic_value<Traits>;                                          \
+            using val_t [[maybe_unused]] = tao::json::basic_value<Traits>;                         \
             [[maybe_unused]] auto &t = from;                                                       \
             assignBlock                                                                            \
         }                                                                                          \
