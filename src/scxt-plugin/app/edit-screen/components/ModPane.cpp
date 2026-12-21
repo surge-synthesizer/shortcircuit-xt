@@ -386,6 +386,9 @@ struct ModRow : juce::Component, HasEditor, KeyCommandTarget, juce::DragAndDropT
         sourceVia->setLabel("VIA");
         target->setLabel("TARGET");
         curve->setLabel("-");
+        // rows are reused across selections so a stale flag would outlive its target
+        target->paintLabelNonEnabled = false;
+        allowsMultiplicative = false;
 
         auto makeSourceName = [](auto &si, auto &sn) {
             auto nm = sn.second;
