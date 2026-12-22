@@ -99,6 +99,9 @@ if [[ -z "${SHLIBS}" ]]; then
     SHLIBS="libc6 (>= 2.27), libstdc++6, libgcc-s1, libfontconfig1, libfreetype6, libx11-6"
 fi
 
+# bare libasound2 can pull in an old real package on 24.04, where it is only virtual
+SHLIBS=$(sed -E 's/(^|, )libasound2(t64)?( \([^)]*\))?(,|$)/\1libasound2t64\3 | libasound2\3\4/g' <<< "${SHLIBS}")
+
 # juce dlopens these for the ui and fails without any of them
 DEPENDS="${SHLIBS}"
 for p in libx11-6 libxext6 libxcursor1 libxinerama1 libxrandr2; do
@@ -115,7 +118,7 @@ Version: ${DEB_VERSION}
 Architecture: $(dpkg --print-architecture)
 Maintainer: surgeteam <noreply@github.com>
 Depends: ${DEPENDS}
-Recommends: libjack-jackd2-0 | libjack0, libasound2, xdg-utils, libxss1, zenity | kdialog
+Recommends: libjack-jackd2-0 | libjack0, libasound2t64 | libasound2, xdg-utils, libxss1, zenity | kdialog
 Provides: vst-plugin
 Section: sound
 Priority: optional
