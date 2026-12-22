@@ -18,6 +18,12 @@ cmake_policy(SET CMP0063 NEW)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set(CMAKE_OSX_DEPLOYMENT_TARGET 10.15 CACHE STRING "Minimum macOS version")
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# gives an untyped -D a type, or ogg's option() discards our override
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "Never want shared if not specified")
+if (BUILD_SHARED_LIBS)
+    message(WARNING "Overriding BUILD_SHARED_LIBS=ON: Shortcircuit XT always links its libraries statically")
+    set(BUILD_SHARED_LIBS OFF)
+endif ()
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # TODO Remove This before we ship non beta version. Remember

@@ -47,17 +47,12 @@ endif ()
 # Platform Specific Compile Settings
 add_library(sc-compiler-options INTERFACE)
 
-set(BUILD_SHARED_LIBS OFF CACHE BOOL "Never want shared if not specified")
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE TRUE)
-
-if (${BUILD_SHARED_LIBS})
-    message(FATAL_ERROR "You have overriden BUILD_SHARED_LIBS to be ON. This is an unsupported configuration")
-endif()
 
 if (APPLE)
     enable_language(OBJC)
