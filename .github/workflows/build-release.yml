@@ -14,6 +14,13 @@ jobs:
   build_plugin:
     name: Release Build ${{matrix.name }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    # the azure credential only trusts jobs in this environment
+    environment: ${{ startsWith(matrix.name, 'windows') && github.repository_owner == 'surge-synthesizer' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && 'windows-signing' || '' }}
+    permissions:
+      contents: read
+      id-token: write  # azure login
+    env:
+      SIGN_WINDOWS: ${{ startsWith(matrix.name, 'windows') && github.repository_owner == 'surge-synthesizer' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) }}
     strategy:
       matrix:
         include:
@@ -60,6 +67,7 @@ jobs:
           gccversion: 13
 
 
+      # when signing, only stage here, so the zip and installer hold signed copies
       - name: Build release version
         run: |
           
@@ -71,7 +79,53 @@ jobs:
           export MAC_SIGNING_TEAM="${{ secrets.MAC_SIGNING_TEAM }}"
           
           cmake -S . -B ./build ${{ matrix.cmakeArgs }} -DCMAKE_BUILD_TYPE=Release
-          cmake --build ./build --config Release --target shortcircuit-installer --parallel 3
+          cmake --build ./build --config Release --target ${{ env.SIGN_WINDOWS == 'true' && 'shortcircuit-products' || 'shortcircuit-installer' }} --parallel 3
+
+      - name: Log in to Azure
+        if: env.SIGN_WINDOWS == 'true'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign Windows binaries
+        if: env.SIGN_WINDOWS == 'true'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: oss-baconpaul
+          certificate-profile-name: oss-public-trust
+          files-folder: ${{ github.workspace }}/build/shortcircuit-products
+          files-folder-filter: clap,vst3,exe
+          files-folder-recurse: true  # the vst3 is a folder
+
+      - name: Package Windows installer
+        if: env.SIGN_WINDOWS == 'true'
+        run: cmake --build ./build --config Release --target shortcircuit-installer-package
+
+      # arm64ec ships only a zip
+      - name: Sign Windows installer
+        if: env.SIGN_WINDOWS == 'true' && matrix.name == 'windows-x64'
+        uses: azure/artifact-signing-action@v2
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          signing-account-name: oss-baconpaul
+          certificate-profile-name: oss-public-trust
+          files-folder: ${{ github.workspace }}/build/installer
+          files-folder-filter: exe
+
+      # restaging while packaging would silently drop a signature
+      - name: Check Windows signatures
+        if: env.SIGN_WINDOWS == 'true'
+        shell: pwsh
+        run: |
+          $expected = ${{ matrix.name == 'windows-x64' && 4 || 3 }}
+          $files = @(Get-ChildItem build/shortcircuit-products -File -Recurse | Where-Object Extension -in .clap, .vst3, .exe) + @(Get-ChildItem build/installer -Filter *.exe)
+          $sigs = @($files | ForEach-Object { Get-AuthenticodeSignature -LiteralPath $_.FullName })
+          $sigs | Format-List Path, Status, StatusMessage, SignerCertificate, TimeStamperCertificate
+          if ($sigs.Count -ne $expected) { throw "Expected $expected files, found $($sigs.Count)" }
+          if ($sigs | Where-Object { $_.Status -ne 'Valid' -or -not $_.TimeStamperCertificate }) { throw "Unsigned or untimestamped files" }
 
       - name: Show Installer Directory
         run: |
