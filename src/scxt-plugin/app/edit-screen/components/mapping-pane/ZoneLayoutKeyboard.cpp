@@ -90,7 +90,8 @@ void ZoneLayoutKeyboard::paint(juce::Graphics &g)
         }
 
         auto selZoneColor = editor->themeColor(theme::ColorMap::accent_1b);
-        if (i == display->mappingView.rootKey)
+        // with no zone selected the mapping view is stale
+        if (display->active && i == display->mappingView.rootKey)
         {
             g.setColour(selZoneColor);
             g.fillRect(kr);
@@ -153,7 +154,7 @@ void ZoneLayoutKeyboard::mouseDown(const juce::MouseEvent &e)
 
             sendToSerialization(cmsg::NoteFromGUI({i, vy, true}));
             heldNote = i;
-            if (heldNote == display->mappingView.rootKey)
+            if (display->active && heldNote == display->mappingView.rootKey)
             {
                 moveRootKey = true;
                 display->mayBeAboutToMutate = true;

@@ -744,6 +744,8 @@ void MappingDisplay::setActive(bool b)
         w->setSource(b ? a.get() : nullptr);
     });
     updatePitchBendEnablement();
+    // the keyboard drops its root key highlight
+    repaint();
 }
 
 void MappingDisplay::showPitchBendMenu()
