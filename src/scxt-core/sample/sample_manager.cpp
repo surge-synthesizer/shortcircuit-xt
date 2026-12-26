@@ -536,8 +536,6 @@ std::optional<SampleID> SampleManager::loadSampleFromMultiSample(const fs::path 
 
     updateSampleMemory();
 
-    free(data);
-
     SCLOG_IF(sampleLoadAndPurge, "Loading : " << p.u8string());
     SCLOG_IF(sampleLoadAndPurge, "        : " << sp->id.to_string());
 
