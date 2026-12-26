@@ -153,13 +153,13 @@ struct ZONE
     bool mapped{false};
     std::string sample;
     uint16_t lov{0}, hiv{127};
-    int16_t fineTune, semiTune;
-    int16_t filter, pan;
-    uint8_t playback;
-    uint8_t output;
-    int16_t level;
-    uint8_t kbTrack;
-    int16_t velToStart;
+    int16_t fineTune{0}, semiTune{0};
+    int16_t filter{0}, pan{0};
+    uint8_t playback{0};
+    uint8_t output{0};
+    int16_t level{0};
+    uint8_t kbTrack{0};
+    int16_t velToStart{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -191,10 +191,11 @@ struct ZONE
     }
 };
 
+// a chunk too short to read keeps these, so full sustain and an open filter
 struct EG
 {
-    uint16_t attack, decay, sustain, release;
-    int16_t velToAttack, keyScale, velToRel;
+    uint16_t attack{0}, decay{0}, sustain{100}, release{0};
+    int16_t velToAttack{0}, keyScale{0}, velToRel{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -213,10 +214,10 @@ struct EG
 
 struct FILTER
 {
-    uint16_t type;
-    uint16_t cutoff;
-    uint16_t resonance;
-    int16_t keyTrack;
+    uint16_t type{0};
+    uint16_t cutoff{100};
+    uint16_t resonance{0};
+    int16_t keyTrack{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -231,10 +232,10 @@ struct FILTER
 
 struct LFO
 {
-    uint16_t type;
-    uint16_t rate;
-    uint16_t depth;
-    uint16_t delay;
+    uint16_t type{0};
+    uint16_t rate{0};
+    uint16_t depth{0};
+    uint16_t delay{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -249,9 +250,9 @@ struct LFO
 
 struct MODULATION
 {
-    uint16_t source;
-    uint16_t destination;
-    int16_t amount;
+    uint16_t source{0};
+    uint16_t destination{0};
+    int16_t amount{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -277,10 +278,10 @@ struct KEYGROUP
 
 struct GLOBAL_OUT
 {
-    uint8_t loudness;
-    uint8_t ampMod1, ampMod2;
-    uint8_t panMod1, panMod2, panMod3;
-    int8_t velSens;
+    uint8_t loudness{100};
+    uint8_t ampMod1{0}, ampMod2{0};
+    uint8_t panMod1{0}, panMod2{0}, panMod3{0};
+    int8_t velSens{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -300,9 +301,9 @@ struct GLOBAL_TUNE
 {
     int8_t semi{0}, fine{0};
     int8_t detune[12]{};
-    uint8_t pbUp, pbDown;
-    uint8_t bendMode;
-    int8_t aftertouch;
+    uint8_t pbUp{0}, pbDown{0};
+    uint8_t bendMode{0};
+    int8_t aftertouch{0};
 
     void load(const char *data, uint32_t size)
     {
@@ -321,12 +322,12 @@ struct GLOBAL_TUNE
 
 struct GLOBAL_LFO
 {
-    uint8_t waveform;
-    uint8_t rate, delay, depth;
-    uint8_t sync;      // LFO 1 only
-    uint8_t retrigger; // LFO 2 only
-    uint8_t modwheel, aftertouch;
-    int8_t rateMod, delayMod, depthMod;
+    uint8_t waveform{0};
+    uint8_t rate{0}, delay{0}, depth{0};
+    uint8_t sync{0};      // LFO 1 only
+    uint8_t retrigger{0}; // LFO 2 only
+    uint8_t modwheel{0}, aftertouch{0};
+    int8_t rateMod{0}, delayMod{0}, depthMod{0};
 
     void load(const char *data, uint32_t size, int index)
     {
@@ -363,10 +364,10 @@ struct GLOBAL_LFO
 
 struct GLOBAL_MODS
 {
-    uint8_t ampMod1Src, ampMod2Src;
-    uint8_t panMod1Src, panMod2Src, panMod3Src;
-    uint8_t lfo1RateModSrc, lfo1DelayModSrc, lfo1DepthModSrc;
-    uint8_t lfo2RateModSrc, lfo2DelayModSrc, lfo2DepthModSrc;
+    uint8_t ampMod1Src{0}, ampMod2Src{0};
+    uint8_t panMod1Src{0}, panMod2Src{0}, panMod3Src{0};
+    uint8_t lfo1RateModSrc{0}, lfo1DelayModSrc{0}, lfo1DepthModSrc{0};
+    uint8_t lfo2RateModSrc{0}, lfo2DelayModSrc{0}, lfo2DepthModSrc{0};
 
     void load(const char *data, uint32_t size)
     {

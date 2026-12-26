@@ -32,51 +32,60 @@ namespace scxt::sample::compound
 {
 std::vector<CompoundElement> getGIGCompoundList(const fs::path &p)
 {
-    auto riff = std::make_unique<RIFF::File>(p.u8string());
-    auto gig = std::make_unique<gig::File>(riff.get());
-
-    std::vector<CompoundElement> result;
-
-    auto ins = gig->GetFirstInstrument();
-    int instNo{0};
-    while (ins)
+    try
     {
-        std::string name = "Instrument " + std::to_string(instNo + 1);
+        auto riff = std::make_unique<RIFF::File>(p.u8string());
+        auto gig = std::make_unique<gig::File>(riff.get());
 
-        if (ins->pInfo)
+        std::vector<CompoundElement> result;
+
+        auto ins = gig->GetFirstInstrument();
+        int instNo{0};
+        while (ins)
         {
-            name = ins->pInfo->Name;
-        }
-        CompoundElement res;
-        res.type = CompoundElement::Type::INSTRUMENT;
-        res.name = name;
+            std::string name = "Instrument " + std::to_string(instNo + 1);
 
-        res.sampleAddress = {Sample::GIG_FILE, p, "", instNo, -1, -1};
-        result.push_back(res);
-        ins = gig->GetNextInstrument();
-        instNo++;
+            if (ins->pInfo)
+            {
+                name = ins->pInfo->Name;
+            }
+            CompoundElement res;
+            res.type = CompoundElement::Type::INSTRUMENT;
+            res.name = name;
+
+            res.sampleAddress = {Sample::GIG_FILE, p, "", instNo, -1, -1};
+            result.push_back(res);
+            ins = gig->GetNextInstrument();
+            instNo++;
+        }
+        auto sm = gig->GetFirstSample();
+        int smNo{0};
+        while (sm)
+        {
+            std::string name = "Sample " + std::to_string(smNo + 1);
+
+            if (sm->pInfo)
+            {
+                name = sm->pInfo->Name;
+            }
+            CompoundElement res;
+            res.type = CompoundElement::Type::SAMPLE;
+            res.name = name;
+
+            res.sampleAddress = {Sample::GIG_FILE, p, "", -1, -1, smNo};
+            result.push_back(res);
+            sm = gig->GetNextSample();
+            smNo++;
+        }
+
+        return result;
     }
-    auto sm = gig->GetFirstSample();
-    int smNo{0};
-    while (sm)
+    catch (const RIFF::Exception &e)
     {
-        std::string name = "Sample " + std::to_string(smNo + 1);
-
-        if (sm->pInfo)
-        {
-            name = sm->pInfo->Name;
-        }
-        CompoundElement res;
-        res.type = CompoundElement::Type::SAMPLE;
-        res.name = name;
-
-        res.sampleAddress = {Sample::GIG_FILE, p, "", -1, -1, smNo};
-        result.push_back(res);
-        sm = gig->GetNextSample();
-        smNo++;
+        auto ce = CompoundElement{CompoundElement::Type::ERROR_SENTINEL, "Error loading GIG file",
+                                  e.Message};
+        return {ce};
     }
-
-    return result;
 }
 
 } // namespace scxt::sample::compound

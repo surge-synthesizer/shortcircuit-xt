@@ -163,7 +163,13 @@ struct EXSBlock
 
         char namec[64];
         CHECK(f.read(namec, 64));
-        name = std::string(namec); // assume null termination
+        name = std::string(namec, strnlen(namec, sizeof(namec)));
+
+        // size is untrusted and can be 4gb, so hold it to what is left in the file
+        auto here = f.tellg();
+        f.seekg(0, std::ios::end);
+        size = (uint32_t)std::min((std::streamoff)size, (std::streamoff)(f.tellg() - here));
+        f.seekg(here);
 
         content.resize(size);
         f.read((char *)(content.data()), size);
@@ -673,7 +679,6 @@ struct EXSParameters : EXSObject
         int paramCount = (int)readU32();
         if (paramCount < 0)
             return;
-        int paramBlockLength = paramCount * 3;
 
         // After the 4-byte count we just consumed, the chunk holds
         // `paramCount` 1-byte IDs followed by `paramCount` 2-byte LE values.
@@ -702,14 +707,13 @@ struct EXSParameters : EXSObject
             }
         }
 
-        position += paramBlockLength;
+        position += 3 * (size_t)paramCount;
         if (position < within.size)
         {
             paramCount = (int)readU32();
             if (paramCount > 0)
             {
-                paramBlockLength = paramCount * 4;
-                while (position < within.size)
+                while (!overran && position < within.size)
                 {
                     auto id = readU16();
                     auto val = readS16();

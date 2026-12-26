@@ -323,6 +323,9 @@ bool importGIG(const fs::path &p, engine::Engine &e, int preset)
         for (int pc = spc; pc < epc; ++pc)
         {
             auto *gigPreset = gig->GetInstrument(pc);
+            // the header can count more instruments than the file has
+            if (!gigPreset)
+                break;
             std::string pnm = "Instrument " + std::to_string(pc + 1);
             if (gigPreset->pInfo)
                 pnm = gigPreset->pInfo->Name;

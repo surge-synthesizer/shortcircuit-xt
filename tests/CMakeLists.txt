@@ -7,6 +7,7 @@ add_executable(scxt-test
 		sample_analytics.cpp
 		sample_load.cpp
 		sample_fuzz.cpp
+		importer_fuzz_tests.cpp
 		sample_bit_depth.cpp
 		sample_drop_tests.cpp
 		sample_fine_tune_tests.cpp

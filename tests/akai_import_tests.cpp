@@ -46,6 +46,7 @@ struct KeygroupSpec
     std::string sample;
     uint8_t kbTrack{1};
     std::optional<AmpEnvSpec> ampEnv{};
+    bool shortChunks{false};
 };
 
 std::vector<uint8_t> chunk(const char *tag, const std::vector<uint8_t> &body)
@@ -82,6 +83,14 @@ std::vector<uint8_t> keygroup(const KeygroupSpec &k)
         env[7] = k.ampEnv->sustain;
         auto e = chunk("env ", env);
         body.insert(body.end(), e.begin(), e.end());
+    }
+    if (k.shortChunks)
+    {
+        for (auto tag : {"env ", "filt"})
+        {
+            auto c = chunk(tag, {1, 2});
+            body.insert(body.end(), c.begin(), c.end());
+        }
     }
     auto z = chunk("zone", zone);
     body.insert(body.end(), z.begin(), z.end());
@@ -180,4 +189,18 @@ TEST_CASE("AKP envelope times follow the S1000 rate table", "[importer][akai]")
     near(eg.d, 4.529);
     near(eg.r, 0.161);
     CHECK(eg.s == 0.f);
+}
+
+TEST_CASE("AKP envelope and filter chunks too short to read are neutral", "[importer][akai]")
+{
+    KeygroupSpec k{47, 49, 0, "SHORT"};
+    k.shortChunks = true;
+    auto p = buildAkp("short", {k}, {{"SHORT.WAV", 1000}});
+
+    Fixture f;
+    f.load(p);
+    auto zones = zonesByKeyStart(f);
+    REQUIRE(zones.count(47) == 1);
+    CHECK(zones[47]->egStorage[0].s == Approx(1.f));
+    CHECK(zones[47]->processorStorage[0].type == scxt::dsp::processor::proct_none);
 }
