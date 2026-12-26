@@ -146,47 +146,48 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         return false;
     }
 
+    bool loaded{false};
     if (isPCM)
     {
         if (containerBits == 8)
         {
             if (channels == 2)
             {
-                load_data_ui8(0, loaddata, WaveDataSamples, 2);
-                load_data_ui8(1, loaddata + 1, WaveDataSamples, 2);
+                loaded = load_data_ui8(0, loaddata, WaveDataSamples, 2) &&
+                         load_data_ui8(1, loaddata + 1, WaveDataSamples, 2);
             }
             else
-                load_data_ui8(0, loaddata, WaveDataSamples, 1);
+                loaded = load_data_ui8(0, loaddata, WaveDataSamples, 1);
         }
         else if (containerBits == 16)
         {
             if (channels == 2)
             {
-                load_data_i16(0, loaddata, WaveDataSamples, 4);
-                load_data_i16(1, loaddata + 2, WaveDataSamples, 4);
+                loaded = load_data_i16(0, loaddata, WaveDataSamples, 4) &&
+                         load_data_i16(1, loaddata + 2, WaveDataSamples, 4);
             }
             else
-                load_data_i16(0, loaddata, WaveDataSamples, 2);
+                loaded = load_data_i16(0, loaddata, WaveDataSamples, 2);
         }
         else if (containerBits == 24)
         {
             if (channels == 2)
             {
-                load_data_i24(0, loaddata, WaveDataSamples, 6);
-                load_data_i24(1, loaddata + 3, WaveDataSamples, 6);
+                loaded = load_data_i24(0, loaddata, WaveDataSamples, 6) &&
+                         load_data_i24(1, loaddata + 3, WaveDataSamples, 6);
             }
             else
-                load_data_i24(0, loaddata, WaveDataSamples, 3);
+                loaded = load_data_i24(0, loaddata, WaveDataSamples, 3);
         }
         else if (containerBits == 32)
         {
             if (channels == 2)
             {
-                load_data_i32(0, loaddata, WaveDataSamples, 8);
-                load_data_i32(1, loaddata + 4, WaveDataSamples, 8);
+                loaded = load_data_i32(0, loaddata, WaveDataSamples, 8) &&
+                         load_data_i32(1, loaddata + 4, WaveDataSamples, 8);
             }
             else
-                load_data_i32(0, loaddata, WaveDataSamples, 4);
+                loaded = load_data_i32(0, loaddata, WaveDataSamples, 4);
         }
         else
         {
@@ -203,21 +204,21 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
         {
             if (channels == 2)
             {
-                load_data_f32(0, loaddata, WaveDataSamples, 8);
-                load_data_f32(1, loaddata + 4, WaveDataSamples, 8);
+                loaded = load_data_f32(0, loaddata, WaveDataSamples, 8) &&
+                         load_data_f32(1, loaddata + 4, WaveDataSamples, 8);
             }
             else
-                load_data_f32(0, loaddata, WaveDataSamples, 4);
+                loaded = load_data_f32(0, loaddata, WaveDataSamples, 4);
         }
         else if (wh.wBitsPerSample == 64)
         {
             if (channels == 2)
             {
-                load_data_f64(0, loaddata, WaveDataSamples, 16);
-                load_data_f64(1, loaddata + 8, WaveDataSamples, 16);
+                loaded = load_data_f64(0, loaddata, WaveDataSamples, 16) &&
+                         load_data_f64(1, loaddata + 8, WaveDataSamples, 16);
             }
             else
-                load_data_f64(0, loaddata, WaveDataSamples, 8);
+                loaded = load_data_f64(0, loaddata, WaveDataSamples, 8);
         }
         else
         {
@@ -234,6 +235,12 @@ bool Sample::parse_riff_wave(void *data, size_t filesize, bool skip_riffchunk)
                           << std::setfill('0') << WAVE_FORMAT_IEEE_FLOAT << ") or PCM (0x"
                           << std::hex << std::setw(4) << std::setfill('0') << WAVE_FORMAT_PCM
                           << ")");
+        return false;
+    }
+    if (!loaded)
+    {
+        ADD_ERROR_MESSAGE("Failed to load wav: unable to allocate " << WaveDataSamples
+                                                                    << " samples");
         return false;
     }
     this->sample_loaded = true;

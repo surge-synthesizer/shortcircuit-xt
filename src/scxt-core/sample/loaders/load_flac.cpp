@@ -69,6 +69,15 @@ template <class T> class SampleFLACDecoderBase : public T
             return FLAC__STREAM_DECODER_WRITE_STATUS_CONTINUE;
         }
 
+        // frames carry their own channel count, and buffer is null past it
+        if (frame->header.channels < sample->channels)
+        {
+            SCLOG_IF(warnings, "FLAC frame has " << frame->header.channels << " of "
+                                                 << (int)sample->channels << " channels");
+            isValid = false;
+            return FLAC__STREAM_DECODER_WRITE_STATUS_ABORT;
+        }
+
         // STREAMINFO can understate the total frame count; never write past
         // the buffer that metadata_callback allocated for sampleLengthPerChannel.
         int64_t avail = (int64_t)sample->sampleLengthPerChannel - streamPos;
@@ -120,6 +129,12 @@ template <class T> class SampleFLACDecoderBase : public T
             auto channels = metadata->data.stream_info.channels;
             auto bps = metadata->data.stream_info.bits_per_sample;
 
+            // a file can hold several STREAMINFOs, and an earlier one sized the buffers
+            isValid = false;
+            bitDepth = -1;
+            sample->freeSampleData(0);
+            sample->freeSampleData(1);
+
             sample->sample_rate = sample_rate;
             sample->channels = channels;
             sample->bitDepth = (bps <= 16 ? Sample::BD_I16 : Sample::BD_F32);
@@ -146,17 +161,17 @@ template <class T> class SampleFLACDecoderBase : public T
             }
             else if (bps >= 4 && bps <= 16)
             {
-                for (unsigned c = 0; c < channels; ++c)
-                    sample->allocateI16(c, total_samples);
                 isValid = true;
-                bitDepth = bps;
+                for (unsigned c = 0; c < channels; ++c)
+                    isValid = isValid && sample->allocateI16(c, total_samples);
+                bitDepth = isValid ? (int)bps : -1;
             }
             else if (bps > 16 && bps <= 32)
             {
-                for (unsigned c = 0; c < channels; ++c)
-                    sample->allocateF32(c, total_samples);
                 isValid = true;
-                bitDepth = bps;
+                for (unsigned c = 0; c < channels; ++c)
+                    isValid = isValid && sample->allocateF32(c, total_samples);
+                bitDepth = isValid ? (int)bps : -1;
             }
             else
             {

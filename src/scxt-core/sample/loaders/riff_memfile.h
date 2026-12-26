@@ -99,7 +99,7 @@ class RIFFMemFile
 
     bool Read(void *buffer, size_t s)
     {
-        if ((s + loc) > size)
+        if (s > bytesRemaining()) // not s + loc > size, which can wrap
             return false;
         memcpy(buffer, data + loc, s);
         loc += s;
@@ -169,7 +169,7 @@ class RIFFMemFile
     void *ReadPtr(size_t s) // moves loc like read, but it returns a pointer to the memory instead
                             // of copying it
     {
-        if ((s + loc) > size)
+        if (s > bytesRemaining())
             return nullptr;
         void *ptr = data + loc;
         loc += s;

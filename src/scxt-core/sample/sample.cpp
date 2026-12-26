@@ -27,6 +27,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <sstream>
 #include "sst/basic-blocks/mechanics/endian-ops.h"
 #include "infrastructure/file_map_view.h"
@@ -225,9 +226,9 @@ bool Sample::loadFromSF2(const fs::path &p, sf2::File *f, int sampleIndex)
         bitDepth = BD_I16;
         auto buf = sfsample->LoadSampleData();
         // >> 1 here because void* -> int16_t is byte to two bytes
-        load_data_i16(0, buf.pStart, buf.Size >> 1, sfsample->GetFrameSize());
+        auto loaded = load_data_i16(0, buf.pStart, buf.Size >> 1, sfsample->GetFrameSize());
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
     else if (frameSize == 4 && sfsample->GetChannelCount() == 2 &&
              (sfsample->SampleType == sf2::Sample::LEFT_SAMPLE ||
@@ -236,18 +237,21 @@ bool Sample::loadFromSF2(const fs::path &p, sf2::File *f, int sampleIndex)
         bitDepth = BD_I16;
         auto buf = sfsample->LoadSampleData();
         channels = 1;
+        bool loaded{false};
         if (sfsample->SampleType == sf2::Sample::LEFT_SAMPLE)
         {
             // >> 2 here because void* -> int16_t is byte to two bytes, plus two channels with a
             // stride
-            load_data_i16(0, (int16_t *)(buf.pStart), buf.Size >> 2, sfsample->GetFrameSize());
+            loaded =
+                load_data_i16(0, (int16_t *)(buf.pStart), buf.Size >> 2, sfsample->GetFrameSize());
         }
         else if (sfsample->SampleType == sf2::Sample::RIGHT_SAMPLE)
         {
-            load_data_i16(0, (int16_t *)(buf.pStart) + 1, buf.Size >> 2, sfsample->GetFrameSize());
+            loaded = load_data_i16(0, (int16_t *)(buf.pStart) + 1, buf.Size >> 2,
+                                   sfsample->GetFrameSize());
         }
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
     else if (sfsample->GetFrameSize() == 3 && sfsample->GetChannelCount() == 1)
     {
@@ -255,9 +259,10 @@ bool Sample::loadFromSF2(const fs::path &p, sf2::File *f, int sampleIndex)
         auto buf = sfsample->LoadSampleData();
         // buf.Size is bytes; the sample count is bytes / frameSize (3).
         // load_data_i24 calls allocateF32 which sets bitDepth = BD_F32.
-        load_data_i24(0, (void *)(buf.pStart), buf.Size / 3, sfsample->GetFrameSize());
+        auto loaded =
+            load_data_i24(0, (void *)(buf.pStart), buf.Size / 3, sfsample->GetFrameSize());
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
     else if (frameSize == 6 && sfsample->GetChannelCount() == 2 &&
              (sfsample->SampleType == sf2::Sample::LEFT_SAMPLE ||
@@ -267,9 +272,9 @@ bool Sample::loadFromSF2(const fs::path &p, sf2::File *f, int sampleIndex)
         channels = 1;
         auto buf = sfsample->LoadSampleData();
         auto offset = (sfsample->SampleType == sf2::Sample::RIGHT_SAMPLE) ? 3 : 0;
-        load_data_i24(0, (uint8_t *)(buf.pStart) + offset, buf.Size / 6, frameSize);
+        auto loaded = load_data_i24(0, (uint8_t *)(buf.pStart) + offset, buf.Size / 6, frameSize);
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
 
     std::ostringstream oss;
@@ -316,9 +321,9 @@ bool Sample::loadFromGIG(const fs::path &p, gig::File *f, int sampleIndex)
         bitDepth = BD_I16;
         auto buf = sfsample->LoadSampleData();
         // >> 1 here because void* -> int16_t is byte to two bytes
-        load_data_i16(0, buf.pStart, buf.Size >> 1, sfsample->FrameSize);
+        auto loaded = load_data_i16(0, buf.pStart, buf.Size >> 1, sfsample->FrameSize);
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
     else if (frameSize == 4 && channels == 2)
     {
@@ -326,11 +331,11 @@ bool Sample::loadFromGIG(const fs::path &p, gig::File *f, int sampleIndex)
         auto buf = sfsample->LoadSampleData();
         // >> 2 here because void* -> int16_t is byte to two bytes, plus two channels with a
         // stride
-        load_data_i16(0, (int16_t *)(buf.pStart), buf.Size >> 2, frameSize);
-        load_data_i16(1, (int16_t *)(buf.pStart) + 1, buf.Size >> 2, frameSize);
+        auto loaded = load_data_i16(0, (int16_t *)(buf.pStart), buf.Size >> 2, frameSize) &&
+                      load_data_i16(1, (int16_t *)(buf.pStart) + 1, buf.Size >> 2, frameSize);
 
         sfsample->ReleaseSampleData();
-        return true;
+        return loaded;
     }
 
     addError("Cant load frameSize/channels from gig " + std::to_string(frameSize) + "/" +
@@ -451,14 +456,28 @@ float *Sample::GetSamplePtrF32(int Channel)
     return &((float *)sampleData[Channel])[scxt::dsp::FIRoffset];
 }
 
-// TODO: What the heck is this doing?
-bool Sample::allocateI16(int Channel, int Samples)
+// the engine indexes samples with int32_t
+static bool isAllocatableLength(int64_t samples)
 {
+    return samples >= 0 && samples <= std::numeric_limits<int32_t>::max() - scxt::dsp::FIRipol_N;
+}
+
+void Sample::freeSampleData(int Channel)
+{
+    free(sampleData[Channel]);
+    sampleData[Channel] = nullptr;
+}
+
+// TODO: What the heck is this doing?
+bool Sample::allocateI16(int Channel, int64_t Samples)
+{
+    freeSampleData(Channel);
+    if (!isAllocatableLength(Samples))
+        return false;
+
     // int samplesizewithmargin = Samples + 2*scxt::dsp::FIRipol_N + BLOCK_SIZE +
     // scxt::dsp::FIRoffset;
-    int samplesizewithmargin = Samples + scxt::dsp::FIRipol_N;
-    if (sampleData[Channel])
-        free(sampleData[Channel]);
+    size_t samplesizewithmargin = (size_t)Samples + scxt::dsp::FIRipol_N;
     sampleData[Channel] = malloc(sizeof(short) * samplesizewithmargin);
     if (!sampleData[Channel])
         return false;
@@ -471,11 +490,13 @@ bool Sample::allocateI16(int Channel, int Samples)
 
     return true;
 }
-bool Sample::allocateF32(int Channel, int Samples)
+bool Sample::allocateF32(int Channel, int64_t Samples)
 {
-    int samplesizewithmargin = Samples + scxt::dsp::FIRipol_N;
-    if (sampleData[Channel])
-        free(sampleData[Channel]);
+    freeSampleData(Channel);
+    if (!isAllocatableLength(Samples))
+        return false;
+
+    size_t samplesizewithmargin = (size_t)Samples + scxt::dsp::FIRipol_N;
     sampleData[Channel] = malloc(sizeof(float) * samplesizewithmargin);
     if (!sampleData[Channel])
         return false;
@@ -491,7 +512,8 @@ bool Sample::allocateF32(int Channel, int Samples)
 
 bool Sample::load_data_ui8(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateI16(channel, samplesize);
+    if (!allocateI16(channel, samplesize))
+        return false;
     short *sampledata = GetSamplePtrI16(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -503,7 +525,8 @@ bool Sample::load_data_ui8(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_i8(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateI16(channel, samplesize);
+    if (!allocateI16(channel, samplesize))
+        return false;
     short *sampledata = GetSamplePtrI16(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -515,7 +538,8 @@ bool Sample::load_data_i8(int channel, void *data, unsigned int samplesize, unsi
 
 bool Sample::load_data_i16(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateI16(channel, samplesize);
+    if (!allocateI16(channel, samplesize))
+        return false;
     short *sampledata = GetSamplePtrI16(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -528,7 +552,8 @@ bool Sample::load_data_i16(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_i16BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateI16(channel, samplesize);
+    if (!allocateI16(channel, samplesize))
+        return false;
     short *sampledata = GetSamplePtrI16(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -540,7 +565,8 @@ bool Sample::load_data_i16BE(int channel, void *data, unsigned int samplesize, u
 }
 bool Sample::load_data_i32(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -553,7 +579,8 @@ bool Sample::load_data_i32(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_i32BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -566,7 +593,8 @@ bool Sample::load_data_i32BE(int channel, void *data, unsigned int samplesize, u
 
 bool Sample::load_data_i24(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -582,7 +610,8 @@ bool Sample::load_data_i24(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_i24BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -598,7 +627,8 @@ bool Sample::load_data_i24BE(int channel, void *data, unsigned int samplesize, u
 
 bool Sample::load_data_f32(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -610,7 +640,8 @@ bool Sample::load_data_f32(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_f64(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -622,7 +653,8 @@ bool Sample::load_data_f64(int channel, void *data, unsigned int samplesize, uns
 
 bool Sample::load_data_f32BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)
@@ -634,7 +666,8 @@ bool Sample::load_data_f32BE(int channel, void *data, unsigned int samplesize, u
 
 bool Sample::load_data_f64BE(int channel, void *data, unsigned int samplesize, unsigned int stride)
 {
-    allocateF32(channel, samplesize);
+    if (!allocateF32(channel, samplesize))
+        return false;
     float *sampledata = GetSamplePtrF32(channel);
 
     for (int i = 0; i < samplesize; i++)

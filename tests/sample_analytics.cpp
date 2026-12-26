@@ -40,7 +40,7 @@ TEST_CASE("Sample Analytics", "[sample]")
     constexpr float sine_amp = 0.6f;
     const float sine_rms = sine_amp / sqrt(2.0f);
     const auto sineSample = std::make_shared<scxt::sample::Sample>();
-    sineSample->allocateF32(0, sineBuffer.size());
+    REQUIRE(sineSample->allocateF32(0, sineBuffer.size()));
     for (int i = 0; i < sineBuffer.size(); i++)
     {
         const float t = float(i) / sineBuffer.size();
@@ -57,7 +57,7 @@ TEST_CASE("Sample Analytics", "[sample]")
     constexpr float square_amp = 0.8f;
     constexpr float square_rms = square_amp;
     const auto squareSample = std::make_shared<scxt::sample::Sample>();
-    squareSample->allocateF32(0, squareBuffer.size());
+    REQUIRE(squareSample->allocateF32(0, squareBuffer.size()));
     for (int i = 0; i < squareBuffer.size(); i++)
     {
         const float t = float(i) / squareBuffer.size();
@@ -74,8 +74,8 @@ TEST_CASE("Sample Analytics", "[sample]")
     constexpr float saw_amp = 0.3f;
     const float saw_rms = saw_amp / sqrt(3.0f);
     const auto sawSample = std::make_shared<scxt::sample::Sample>();
-    sawSample->allocateI16(0, sawBuffer.size());
-    sawSample->allocateI16(1, sawBuffer.size());
+    REQUIRE(sawSample->allocateI16(0, sawBuffer.size()));
+    REQUIRE(sawSample->allocateI16(1, sawBuffer.size()));
     for (int i = 0; i < sawBuffer.size(); i++)
     {
         const float t = float(i) / sawBuffer.size();
@@ -119,7 +119,7 @@ TEST_CASE("Nearest Zero Crossing", "[sample]")
 
     auto makeF32 = [](const std::vector<float> &d) {
         auto s = std::make_shared<scxt::sample::Sample>();
-        s->allocateF32(0, d.size());
+        REQUIRE(s->allocateF32(0, d.size()));
         auto buf = d;
         s->load_data_f32(0, buf.data(), buf.size(), sizeof(float));
         s->sampleLengthPerChannel = d.size();
@@ -167,8 +167,8 @@ TEST_CASE("Nearest Zero Crossing", "[sample]")
         auto st = std::make_shared<scxt::sample::Sample>();
         std::array<int16_t, 6> l{100, 100, 100, 100, 100, 100};
         std::array<int16_t, 6> r{50, 20, -50, -150, -300, -300};
-        st->allocateI16(0, l.size());
-        st->allocateI16(1, r.size());
+        REQUIRE(st->allocateI16(0, l.size()));
+        REQUIRE(st->allocateI16(1, r.size()));
         st->load_data_i16(0, l.data(), l.size(), sizeof(int16_t));
         st->load_data_i16(1, r.data(), r.size(), sizeof(int16_t));
         st->sampleLengthPerChannel = l.size();

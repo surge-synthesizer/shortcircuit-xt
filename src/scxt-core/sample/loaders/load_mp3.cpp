@@ -113,14 +113,23 @@ bool Sample::parseMP3(const fs::path &p)
 
     if (channels == 1)
     {
-        allocateI16(0, sampleLengthPerChannel);
+        if (!allocateI16(0, sampleLengthPerChannel))
+        {
+            addError("Unable to allocate MP3 sample data");
+            free(info.buffer);
+            return false;
+        }
         auto *dat = GetSamplePtrI16(0);
         memcpy(dat, info.buffer, sampleLengthPerChannel * sizeof(mp3d_sample_t));
     }
     else
     {
-        allocateI16(0, sampleLengthPerChannel);
-        allocateI16(1, sampleLengthPerChannel);
+        if (!allocateI16(0, sampleLengthPerChannel) || !allocateI16(1, sampleLengthPerChannel))
+        {
+            addError("Unable to allocate MP3 sample data");
+            free(info.buffer);
+            return false;
+        }
 
         auto *dat0 = GetSamplePtrI16(0);
         auto *dat1 = GetSamplePtrI16(1);

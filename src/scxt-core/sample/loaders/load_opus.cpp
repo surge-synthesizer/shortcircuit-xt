@@ -64,9 +64,12 @@ bool decodeOpus(Sample *sample, OggOpusFile *of)
     sample->bitDepth = Sample::BD_F32;
     sample->sampleLengthPerChannel = total;
 
-    sample->allocateF32(0, total);
-    if (channels == 2)
-        sample->allocateF32(1, total);
+    if (!sample->allocateF32(0, total) || (channels == 2 && !sample->allocateF32(1, total)))
+    {
+        sample->addError("Unable to allocate " + std::to_string(total) + " frames for Opus");
+        op_free(of);
+        return false;
+    }
 
     auto *d0 = sample->GetSamplePtrF32(0);
     auto *d1 = channels == 2 ? sample->GetSamplePtrF32(1) : nullptr;

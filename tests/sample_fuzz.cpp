@@ -37,12 +37,17 @@
  *
  * Also covers AIFF: the COMM frame count clamped to the SSND payload, and the
  * capped/zero-initialized MARK marker arrays.
+ *
+ * And the lengths FLAC, Opus and WAV declare, which must reach the allocator unnarrowed.
  */
 
 #include "catch2/catch2.hpp"
 #include "sample/sample.h"
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -734,4 +739,283 @@ TEST_CASE("parse_aiff: AIFC that is compressed or has no code is refused", "[sam
         }
         SUCCEED();
     }
+}
+
+TEST_CASE("parse_aiff: SSND size that cannot hold its header and offset is refused",
+          "[sample][fuzz][aiff]")
+{
+    std::vector<uint8_t> chunks;
+    putAiffCOMM(chunks, 1, 1000000, 16);
+    auto sizeAt = chunks.size() + 4;
+    putAiffSSND(chunks, 0, rampAudio(32 * 2));
+
+    auto patchBE = [&chunks](size_t at, uint32_t v) {
+        std::vector<uint8_t> be;
+        putU32BE(be, v);
+        std::copy(be.begin(), be.end(), chunks.begin() + at);
+    };
+
+    SECTION("size below the 8 byte header") { patchBE(sizeAt, 4); }
+    SECTION("size with the high bit set") { patchBE(sizeAt, 0x80000000); }
+    SECTION("offset past the chunk") { patchBE(sizeAt + 4, 1000); }
+    SECTION("offset past the file when unsized")
+    {
+        patchBE(sizeAt, 0);
+        patchBE(sizeAt + 4, 0xFFFFFFF0);
+    }
+
+    auto f = assembleAiff(chunks);
+    scxt::sample::Sample s;
+    REQUIRE(!s.parse_aiff(f.data(), f.size()));
+}
+
+TEST_CASE("parse_aiff: SSND size of zero runs to the end of the file", "[sample][fuzz][aiff]")
+{
+    auto build = [](uint32_t commFrames, uint32_t offset) {
+        std::vector<uint8_t> chunks;
+        putAiffCOMM(chunks, 2, commFrames, 16);
+        auto sizeAt = chunks.size() + 4;
+        putAiffSSND(chunks, offset, rampAudio(32 * 4));
+        std::fill_n(chunks.begin() + sizeAt, 4, (uint8_t)0);
+        return assembleAiff(chunks);
+    };
+
+    auto check = [](std::vector<uint8_t> f, size_t frames) {
+        scxt::sample::Sample s;
+        REQUIRE(s.parse_aiff(f.data(), f.size()));
+        REQUIRE(s.getSampleLength() == frames);
+        CHECK(s.GetSamplePtrI16(0)[0] == 0x0001);
+        CHECK(s.GetSamplePtrI16(1)[0] == 0x0203);
+        auto last = (int)(frames - 1) * 4;
+        CHECK(s.GetSamplePtrI16(1)[frames - 1] == (int16_t)(((last + 2) << 8) | (last + 3)));
+    };
+
+    SECTION("COMM frame count is right") { check(build(32, 0), 32); }
+    SECTION("COMM frame count is short") { check(build(20, 0), 20); }
+    SECTION("COMM frame count is too long") { check(build(100000, 0), 32); }
+    SECTION("COMM frame count is zero too") { check(build(0, 0), 32); }
+    SECTION("offset is still skipped") { check(build(0, 6), 32); }
+    SECTION("survives truncation at every prefix length")
+    {
+        auto f = build(0, 4);
+        for (size_t n = 1; n <= f.size(); ++n)
+        {
+            scxt::sample::Sample s;
+            s.parse_aiff(f.data(), n);
+        }
+        SUCCEED();
+    }
+}
+
+TEST_CASE("Sample allocators refuse lengths they cannot hold", "[sample][fuzz]")
+{
+    for (int64_t len : {(int64_t)-8, (int64_t)INT32_MAX, (int64_t)0x80000000, (int64_t)0xFFFFFFF8,
+                        ((int64_t)1 << 32) + 100})
+    {
+        INFO("length " << len);
+        scxt::sample::Sample s;
+        CHECK(!s.allocateI16(0, len));
+        CHECK(!s.sampleData[0]);
+        CHECK(!s.allocateF32(0, len));
+        CHECK(!s.sampleData[0]);
+    }
+
+    scxt::sample::Sample s;
+    CHECK(s.allocateI16(0, 0));
+    CHECK(s.allocateF32(0, 100));
+}
+
+TEST_CASE("load_data: a 4 GiB count is refused before the data is read", "[sample][fuzz][wav]")
+{
+    // what an 8 bit mono wav of 4 GiB asks for, without needing the file
+    uint8_t one{0};
+    scxt::sample::Sample s;
+    CHECK(!s.load_data_ui8(0, &one, 0xFFFFFFF8, 1));
+    CHECK(!s.load_data_f32(0, &one, 0xFFFFFFF8, 4));
+}
+
+namespace
+{
+struct FlacInfo
+{
+    uint64_t frames{256};
+    int channels{1};
+    int bits{16};
+};
+
+void putFlacStreamInfo(std::vector<uint8_t> &b, const FlacInfo &i, bool last)
+{
+    b.push_back(last ? 0x80 : 0x00);
+    b.insert(b.end(), {0, 0, 34});
+    putU16BE(b, 256); // min and max block size
+    putU16BE(b, 256);
+    b.insert(b.end(), 6, 0); // frame sizes unknown
+    uint64_t packed = ((uint64_t)48000 << 44) | ((uint64_t)(i.channels - 1) << 41) |
+                      ((uint64_t)(i.bits - 1) << 36) | i.frames;
+    putU32BE(b, (uint32_t)(packed >> 32));
+    putU32BE(b, (uint32_t)packed);
+    b.insert(b.end(), 16, 0); // no md5
+}
+
+uint32_t flacCRC(const std::vector<uint8_t> &b, int width, uint32_t poly)
+{
+    uint32_t crc{0};
+    for (auto v : b)
+    {
+        crc ^= (uint32_t)v << (width - 8);
+        for (int i = 0; i < 8; ++i)
+            crc = (crc << 1) ^ ((crc >> (width - 1)) & 1 ? poly : 0);
+        crc &= (1u << width) - 1;
+    }
+    return crc;
+}
+
+// 256 samples of 0x0101.. as one constant subframe per channel
+void putFlacFrame(std::vector<uint8_t> &b, int channels, int bits)
+{
+    std::vector<uint8_t> fr{0xFF, 0xF8, 0x60};
+    fr.push_back((uint8_t)(((channels - 1) << 4) | ((bits == 16 ? 4 : 6) << 1)));
+    fr.push_back(0);   // frame number
+    fr.push_back(255); // block size - 1
+    fr.push_back((uint8_t)flacCRC(fr, 8, 0x07));
+    for (int c = 0; c < channels; ++c)
+    {
+        fr.push_back(0);
+        fr.insert(fr.end(), bits / 8, 1);
+    }
+    putU16BE(fr, (uint16_t)flacCRC(fr, 16, 0x8005));
+    b.insert(b.end(), fr.begin(), fr.end());
+}
+
+std::vector<uint8_t> buildFlac(const std::vector<FlacInfo> &infos, int frameChannels = 1,
+                               int frameBits = 16)
+{
+    std::vector<uint8_t> f;
+    putTag(f, "fLaC");
+    for (size_t i = 0; i < infos.size(); ++i)
+        putFlacStreamInfo(f, infos[i], i + 1 == infos.size());
+    putFlacFrame(f, frameChannels, frameBits);
+    return f;
+}
+
+uint32_t oggCRC(const std::vector<uint8_t> &b, size_t from)
+{
+    uint32_t crc{0};
+    for (size_t i = from; i < b.size(); ++i)
+    {
+        crc ^= (uint32_t)b[i] << 24;
+        for (int j = 0; j < 8; ++j)
+            crc = (crc << 1) ^ (crc & 0x80000000 ? 0x04C11DB7 : 0);
+    }
+    return crc;
+}
+} // namespace
+
+TEST_CASE("parseFlac: valid built files parse", "[sample][fuzz][flac]")
+{
+    auto check = [](const std::vector<uint8_t> &f, int channels) {
+        scxt::sample::Sample s;
+        REQUIRE(s.parseFlac(f.data(), f.size()));
+        CHECK(s.channels == channels);
+        REQUIRE(s.getSampleLength() == 256);
+        for (int c = 0; c < channels; ++c)
+        {
+            if (s.bitDepth == scxt::sample::Sample::BD_I16)
+                CHECK(s.GetSamplePtrI16(c)[255] == 0x0101);
+            else
+                CHECK(s.GetSamplePtrF32(c)[255] == Approx(0x010101 / 8388608.f));
+        }
+    };
+    SECTION("mono 16") { check(buildFlac({{256, 1, 16}}), 1); }
+    SECTION("stereo 16") { check(buildFlac({{256, 2, 16}}, 2), 2); }
+    SECTION("mono 24") { check(buildFlac({{256, 1, 24}}, 1, 24), 1); }
+    SECTION("no declared length") { check(buildFlac({{0, 1, 16}}), 1); }
+    SECTION("the last of two STREAMINFOs wins")
+    {
+        check(buildFlac({{16, 1, 16}, {256, 1, 16}}), 1);
+    }
+}
+
+TEST_CASE("parseFlac: a length past what fits is refused", "[sample][fuzz][flac]")
+{
+    for (int bits : {16, 24})
+    {
+        for (uint64_t frames :
+             {(uint64_t)0x80000000, (uint64_t)0xFFFFFFF8, ((uint64_t)1 << 32) + 100})
+        {
+            INFO(frames << " frames at " << bits << " bits");
+            auto f = buildFlac({{frames, 1, bits}}, 1, bits);
+            scxt::sample::Sample s;
+            CHECK(!s.parseFlac(f.data(), f.size()));
+        }
+    }
+}
+
+TEST_CASE("parseFlac: an unsupported later STREAMINFO is refused", "[sample][fuzz][flac]")
+{
+    std::vector<uint8_t> f;
+    SECTION("channels") { f = buildFlac({{16, 1, 16}, {256, 3, 16}}); }
+    SECTION("bit depth") { f = buildFlac({{16, 1, 16}, {256, 1, 2}}); }
+
+    scxt::sample::Sample s;
+    CHECK(!s.parseFlac(f.data(), f.size()));
+}
+
+TEST_CASE("parseFlac: a frame with fewer channels than STREAMINFO is refused",
+          "[sample][fuzz][flac]")
+{
+    auto f = buildFlac({{256, 2, 16}}, 1);
+    scxt::sample::Sample s;
+    CHECK(!s.parseFlac(f.data(), f.size()));
+}
+
+TEST_CASE("parseOpus: a length past what fits is refused", "[sample][fuzz][opus]")
+{
+    auto p = fs::path(SCXT_TEST_SOURCE_DIR) / "resources" / "test_samples" /
+             fs::u8path("\xE8\x81\xB2\xE9\x9F\xB3\xE4\xB8\x8D\xE5\xA5\xBD.opus");
+    std::ifstream in(p, std::ios::binary);
+    REQUIRE(in);
+    std::vector<uint8_t> f((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+
+    const std::string oggs{"OggS"};
+    auto it = std::find_end(f.begin(), f.end(), oggs.begin(), oggs.end());
+    REQUIRE(it != f.end());
+    auto page = (size_t)(it - f.begin());
+    REQUIRE(page + 27 < f.size());
+    const std::vector<uint8_t> src(f.begin() + page, f.end());
+    const size_t segs = src[26];
+    REQUIRE(src.size() > 27 + segs);
+
+    // opusfile measures from the first audio page, so the fixture's only one becomes two
+    size_t split{0}, splitBytes{0}, packets{0};
+    for (size_t i = 0; i < segs && packets < 4; ++i)
+    {
+        splitBytes += src[27 + i];
+        split = i + 1;
+        packets += src[27 + i] < 255;
+    }
+    REQUIRE(split < segs);
+
+    f.resize(page);
+    auto putPage = [&](size_t seg0, size_t seg1, size_t from, size_t to, uint64_t granule,
+                       bool last) {
+        auto at = f.size();
+        f.insert(f.end(), src.begin(), src.begin() + 27);
+        f[at + 5] = last ? 4 : 0;
+        patchU32(f, at + 6, (uint32_t)granule);
+        patchU32(f, at + 10, (uint32_t)(granule >> 32));
+        f[at + 18] = (uint8_t)(src[18] + last); // page sequence
+        patchU32(f, at + 22, 0);
+        f[at + 26] = (uint8_t)(seg1 - seg0);
+        f.insert(f.end(), src.begin() + 27 + seg0, src.begin() + 27 + seg1);
+        f.insert(f.end(), src.begin() + 27 + segs + from, src.begin() + 27 + segs + to);
+        patchU32(f, at + 22, oggCRC(f, at));
+    };
+    putPage(0, split, 0, splitBytes, packets * 960, false);
+    putPage(split, segs, splitBytes, src.size() - 27 - segs, ((uint64_t)1 << 32) + 1000, true);
+
+    scxt::sample::Sample s;
+    CHECK(!s.parseOpus(f.data(), f.size()));
+    // so a rejected page or stream cannot pass for the length check
+    CHECK(s.getErrorString().find("allocate") != std::string::npos);
 }

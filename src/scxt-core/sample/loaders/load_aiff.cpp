@@ -199,6 +199,10 @@ bool Sample::parse_aiff(void *data, size_t filesize)
         addError("AIFF file is missing 'SSND' chunk");
         return false;
     }
+    // a recorder which never finalized leaves the size at 0, so take the rest of the file
+    bool unsizedSSND = datasize == 0;
+    int64_t ssndBytes = unsizedSSND ? (int64_t)mf.bytesRemaining() : datasize;
+
     uint32_t offset = sst::basic_blocks::mechanics::swap_endian_32(mf.ReadDWORD());
     mf.ReadDWORD();                                          // block size
     mf.SeekI(offset, scxt::sample::loaders::mf_FromCurrent); // skip alignment padding
@@ -207,7 +211,12 @@ bool Sample::parse_aiff(void *data, size_t filesize)
     // of padding + the actual audio data. Logic factory AIFFs use a non-zero
     // offset (e.g. 386 bytes), and ignoring it causes ReadPtr to walk past the
     // chunk end and return null → SIGSEGV in the loader.
-    size_t audioBytes = (size_t)datasize - 8 - offset;
+    if (ssndBytes < 8 || offset > ssndBytes - 8)
+    {
+        addError("AIFF 'SSND' chunk is too short for its own header and offset");
+        return false;
+    }
+    size_t audioBytes = (size_t)(ssndBytes - 8 - offset);
     unsigned char *loaddata = (unsigned char *)mf.ReadPtr(audioBytes);
     if (!loaddata)
     {
@@ -223,6 +232,9 @@ bool Sample::parse_aiff(void *data, size_t filesize)
     if (bytesPerFrame > 0)
     {
         size_t maxFrames = audioBytes / bytesPerFrame;
+        // the frame count goes unwritten along with the size
+        if (unsizedSSND && nsamples == 0)
+            nsamples = (int)maxFrames;
         if (nsamples < 0 || (size_t)nsamples > maxFrames)
         {
             SCLOG_IF(warnings, "AIFF COMM frame count " << nsamples
@@ -261,13 +273,14 @@ bool Sample::parse_aiff(void *data, size_t filesize)
         break;
     }
 
+    bool loaded{loader != nullptr};
     if (loader)
     {
-        for (int c = 0; c < channels; ++c)
-            (this->*loader)(c, loaddata + c * bytesPerSample, nsamples, bytesPerFrame);
+        for (int c = 0; c < channels && loaded; ++c)
+            loaded = (this->*loader)(c, loaddata + c * bytesPerSample, nsamples, bytesPerFrame);
     }
 
-    this->sample_loaded = (sampleData[0] != 0);
+    this->sample_loaded = loaded && (sampleData[0] != 0);
     if (!sample_loaded)
     {
         addError("Failed to load sample data - no supported sample/bitdepth combo found bd=" +

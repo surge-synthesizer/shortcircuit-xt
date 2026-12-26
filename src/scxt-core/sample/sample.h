@@ -260,6 +260,8 @@ struct alignas(16) Sample : MoveableOnly<Sample>
         int n_beats{0};
     } meta;
 
+    void freeSampleData(int Channel);
+
   private:
     void clear_data()
     {
@@ -268,8 +270,9 @@ struct alignas(16) Sample : MoveableOnly<Sample>
     }
 
   public:
-    bool allocateI16(int Channel, int Samples);
-    bool allocateF32(int Channel, int Samples);
+    // 64 bit so a length from a file is not narrowed before the check; false means no buffer
+    [[nodiscard]] bool allocateI16(int Channel, int64_t Samples);
+    [[nodiscard]] bool allocateF32(int Channel, int64_t Samples);
 
     bool load_data_ui8(int channel, void *data, unsigned int samplesize, unsigned int stride);
     bool load_data_i8(int channel, void *data, unsigned int samplesize, unsigned int stride);
