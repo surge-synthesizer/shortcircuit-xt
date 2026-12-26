@@ -39,6 +39,8 @@
 #include "engine/engine.h"
 #include "engine/part.h"
 #include "engine/zone.h"
+#include "messaging/host_state.h"
+#include "sample/compound_file.h"
 #include "sample/import_support/import_numeric.h"
 
 #ifndef SCXT_TEST_SOURCE_DIR
@@ -502,4 +504,44 @@ TEST_CASE("multisample round-robin beyond the variant limit spills to another zo
     REQUIRE(zones.size() == 2);
     CHECK(activeVariants(*zones[0]) == scxt::maxVariantsPerZone);
     CHECK(activeVariants(*zones[1]) == 3);
+}
+
+// restoring reads each entry back through its file address, which the import does not do
+TEST_CASE("multisample zones survive saving and restoring the session", "[importer][multisample]")
+{
+    auto p = buildMultisample("session_round_trip", oneSample("", R"(<key root="60"/>)"),
+                              {{"A.wav", 1000}});
+    std::string state;
+    {
+        Fixture f;
+        f.load(p);
+        REQUIRE(scxt::messaging::hostStateSave(*f.th.engine, state));
+    }
+
+    Fixture f;
+    REQUIRE(scxt::messaging::hostStateLoad(*f.th.engine, std::move(state)));
+    f.th.sync();
+
+    auto &z = f.onlyZone();
+    REQUIRE(z.samplePointers[0]);
+    CHECK(!z.samplePointers[0]->isMissingPlaceholder);
+    CHECK(z.samplePointers[0]->getSampleLength() == 1000);
+}
+
+TEST_CASE("multisample single entry loads by address", "[importer][multisample]")
+{
+    // the route a browser preview or a single entry drop takes
+    auto p = buildMultisample("single_entry", oneSample("", R"(<key root="60"/><velocity/>)"),
+                              {{"A.wav", 1000}});
+    auto els = scxt::sample::compound::getMultisampleCompoundList(p);
+    REQUIRE(els.size() == 1);
+
+    Fixture f;
+    f.th.sendToSerialization(cmsg::AddCompoundElementWithRange({els[0], 60, 48, 72, 0, 127}));
+    f.th.sync();
+
+    auto &v = f.onlyZone().variantData.variants[0];
+    auto smp = f.th.engine->getSampleManager()->getSample(v.sampleID);
+    REQUIRE(smp);
+    CHECK(smp->getSampleLength() == 1000);
 }
