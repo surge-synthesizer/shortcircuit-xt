@@ -829,6 +829,12 @@ void SCXTEditor::promptOKCancel(const std::string &title, const std::string &mes
         sst::jucegui::screens::AlertOrPrompt::OKCancel(title, message, onOK, onCancel));
 }
 
+void SCXTEditor::promptYesNo(const std::string &title, const std::string &message,
+                             std::function<void()> onYes, std::function<void()> onNo)
+{
+    displayModalOverlay(sst::jucegui::screens::AlertOrPrompt::YesNo(title, message, onYes, onNo));
+}
+
 void SCXTEditor::displayError(const std::string &title, const std::string &message)
 {
     if (auto ao = searchForOverlay<sst::jucegui::screens::AlertOrPrompt>())

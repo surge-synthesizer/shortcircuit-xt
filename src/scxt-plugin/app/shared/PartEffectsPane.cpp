@@ -32,6 +32,7 @@
 #include "app/edit-screen/components/PartEditScreen.h"
 #include "app/shared/UIHelpers.h"
 #include "app/shared/VoiceFxLayouts.h"
+#include "app/shared/FxPresetFiles.h"
 #include "engine/lifted_processor_effect.h"
 
 #include "connectors/JsonLayoutEngineSupport.h"
@@ -41,17 +42,14 @@
 #include "sst/jucegui/components/RuledLabel.h"
 #include "sst/jucegui/components/MenuButton.h"
 #include "sst/jucegui/components/JogUpDownButton.h"
-#include "sst/effects/EffectsPresetSupport.h"
 #include "sst/voice-effects/VoiceEffectsPresetSupport.h"
 #include "sst/plugininfra/strnatcmp.h"
-
-#include <fstream>
-#include <sstream>
 
 namespace scxt::ui::app::shared
 {
 namespace cmsg = scxt::messaging::client;
 namespace jcmp = sst::jucegui::components;
+namespace fxp = scxt::browser::fx_presets;
 
 template <bool forBus>
 void PartEffectsPane<forBus>::showFXSelectionMenu(parent_t *parent, int ba, int sl)
@@ -517,15 +515,12 @@ template <bool forBus> void PartEffectsPane<forBus>::showHamburger()
     p.addSectionHeader("Presets");
     p.addSeparator();
     if (liftedType() != dsp::processor::proct_none)
-    {
         addVoicePresetItems(p);
-        p.showMenuAsync(editor->defaultPopupMenuOptions());
-        return;
-    }
-    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
-        if (w)
-            w->savePreset();
-    });
+    p.addItem("Save Preset...", getPartFXStorage().second.type != engine::AvailableBusEffects::none,
+              false, [w = juce::Component::SafePointer(this)]() {
+                  if (w)
+                      w->savePreset();
+              });
     p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)]() {
         if (w)
             w->loadPreset();
@@ -533,166 +528,53 @@ template <bool forBus> void PartEffectsPane<forBus>::showHamburger()
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
 
-template <bool forBus> void PartEffectsPane<forBus>::loadPreset()
-{
-    auto dir = editor->browser.busFxPresetDirectory;
-    auto &pes = getPartFXStorage();
-    auto sfx = engine::getBusEffectDisplayName(pes.second.type);
-    dir = dir / sfx;
-    try
-    {
-        if (!fs::exists(dir))
-            dir = editor->browser.voiceFxPresetDirectory;
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>(
-        "Load Effect Preset", juce::File(dir.u8string()), "*.busfx");
-
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::openMode,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-            {
-                return;
-            }
-            auto str = result[0].loadFileAsString().toStdString();
-            w->applyPresetXML(str);
-        });
-}
-
-template <bool forBus> struct PresetProviderAdapter
-{
-    const PartEffectsPane<forBus> &parent;
-    const typename PartEffectsPane<forBus>::partFXStorage_t &pes;
-    explicit PresetProviderAdapter(const PartEffectsPane<forBus> &p)
-        : parent(p), pes(p.getPartFXStorage())
-    {
-    }
-
-    size_t provideParamCount() const { return pes.first.size(); }
-    bool isParamInt(size_t idx) const
-    {
-        return pes.first[idx].type != sst::basic_blocks::params::ParamMetaData::FLOAT;
-    }
-    float provideFloatParam(size_t idx) const { return pes.second.params[idx]; }
-    int provideIntParam(size_t idx) const { return static_cast<int>(pes.second.params[idx]); }
-    bool provideDeactivated(size_t idx) const { return pes.second.deact[idx]; }
-    bool provideExtended(size_t idx) const { return false; }
-    bool provideTemposync(size_t idx) const { return pes.second.isTemposync; }
-
-    int provideStreamingVersion() const { return pes.second.streamingVersion; }
-    std::string provideStreamingName() const
-    {
-        return engine::getBusEffectStreamingName(pes.second.type);
-    }
-};
-
-template <bool forBus> struct PresetReceiverAdapter
-{
-    PartEffectsPane<forBus> &parent;
-    typename PartEffectsPane<forBus>::partFXStorage_t &pes;
-    explicit PresetReceiverAdapter(PartEffectsPane<forBus> &p)
-        : parent(p), pes(p.getPartFXStorage())
-    {
-    }
-
-    bool canReceiveForStreamingName(const std::string &s) { return true; }
-    int streamingVersion;
-    bool receiveStreamingVersion(int v)
-    {
-        streamingVersion = v;
-        return true;
-    }
-    bool receiveFloatParam(size_t idx, float f)
-    {
-        pes.second.params[idx] = f;
-        return true;
-    }
-    bool receiveIntParam(size_t idx, int i)
-    {
-        pes.second.params[idx] = i;
-        return true;
-    }
-    bool receiveDeactivated(size_t idx, bool b)
-    {
-        pes.second.deact[idx] = b;
-        return true;
-    }
-    bool receiveExtended(size_t idx, bool b) { return true; }
-    bool receiveTemposync(size_t idx, bool b)
-    {
-        pes.second.isTemposync = b;
-        return true;
-    }
-
-    void onError(const std::string &msg) { parent.editor->displayError("Preset Load Error", msg); }
-};
-
 template <bool forBus> void PartEffectsPane<forBus>::savePreset()
 {
-    auto dir = editor->browser.busFxPresetDirectory;
-    auto &pes = getPartFXStorage();
-    auto sfx = engine::getBusEffectDisplayName(pes.second.type);
-    dir = dir / sfx;
-    try
-    {
-        fs::create_directories(dir);
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>(
-        "Save Effect Preset", juce::File(dir.u8string()), "*.busfx");
-
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
-            juce::FileBrowserComponent::warnAboutOverwriting,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-            {
-                return;
-            }
-            auto f = guaranteeExtension(result[0], "*.busfx");
-            auto ppa = PresetProviderAdapter<forBus>(*w);
-            auto psv = sst::effects::presets::toPreset(ppa);
-            if (!psv.empty())
-            {
-                if (!f.replaceWithText(psv))
-                {
-                    w->editor->displayError("File Save", "Unable to save file");
-                }
-            }
-        });
+    chooseFxPresetToSave(this, editor, fxp::folderFor(getPartFXStorage().second.type),
+                         [this]() { return fxp::save(getPartFXStorage().second); });
 }
 
-template <bool forBus> void PartEffectsPane<forBus>::applyPresetXML(const std::string &str)
+template <bool forBus> void PartEffectsPane<forBus>::loadPreset()
 {
-    auto &pes = getPartFXStorage();
+    chooseFxPresetToLoad(this, editor, fxp::folderFor(getPartFXStorage().second.type),
+                         [this](const std::string &s) { applyPreset(s); });
+}
 
-    auto pra = PresetReceiverAdapter(*this);
-    auto psv = sst::effects::presets::fromPreset(str, pra);
-    if (psv)
+template <bool forBus> void PartEffectsPane<forBus>::applyPreset(const std::string &content)
+{
+    auto &storage = getPartFXStorage().second;
+    auto need = fxp::effectNeeded(content);
+    if (need.ok() && need.bus != storage.type)
     {
-        // TODO : Streaming version
-        if (pra.streamingVersion != pes.second.streamingVersion)
+        if (need.bus == engine::AvailableBusEffects::none)
         {
-            editor->displayError("Preset Load Error", "Preset version mismatch - code this!");
+            editor->displayError("Preset Load Error", need.name + " only runs on zones and groups");
+            return;
         }
-        busEffectStorageChangedFromGUI();
-        rebuild();
+        auto from = storage.type == engine::AvailableBusEffects::none
+                        ? std::string()
+                        : effectDisplayName(storage.type, true);
+        auto bus = forBus ? busAddressOrPart : -1;
+        auto pt = forBus ? -1 : busAddressOrPart;
+        confirmFxChange(editor, "FX Slot " + std::to_string(fxSlot + 1), from,
+                        effectDisplayName(need.bus, true),
+                        // the pane follows once the engine sends the new effect back
+                        [w = juce::Component::SafePointer(this), bus, pt, sl = fxSlot, content]() {
+                            if (w)
+                                w->sendToSerialization(
+                                    cmsg::LoadBusEffectPreset({bus, pt, sl, content}));
+                        });
+        return;
     }
-    else
+
+    auto res = need.ok() ? fxp::load(content, storage) : fxp::Result{need.error};
+    if (!res.ok())
     {
-        // FIX
+        editor->displayError("Preset Load Error", res.error);
+        return;
     }
+    busEffectStorageChangedFromGUI();
+    rebuild();
 }
 
 template <bool forBus>
@@ -1118,247 +1000,35 @@ template <bool forBus> void PartEffectsPane<forBus>::rebuildLiftedLayout()
     }
 }
 
-namespace
-{
-template <bool forBus> struct LiftedVoicePresetProvider
-{
-    const typename PartEffectsPane<forBus>::partFXStorage_t &pes;
-    dsp::processor::ProcessorType pt;
-    int nf, ni;
-    LiftedVoicePresetProvider(const typename PartEffectsPane<forBus>::partFXStorage_t &p,
-                              dsp::processor::ProcessorType t)
-        : pes(p), pt(t), nf(dsp::processor::getProcessorFloatParamCount(t)),
-          ni(dsp::processor::getProcessorIntParamCount(t))
-    {
-    }
-
-    std::string provideStreamingName() const
-    {
-        return dsp::processor::getProcessorStreamingName(pt);
-    }
-    int provideStreamingVersion() const { return dsp::processor::getProcessorStreamingVersion(pt); }
-    size_t provideFloatParamCount() const { return nf; }
-    size_t provideIntParamCount() const { return ni; }
-    float provideFloatParam(size_t idx) const { return pes.second.params[idx]; }
-    bool provideDeactivated(size_t idx) const { return pes.second.deact[idx]; }
-    int provideIntParam(size_t idx) const { return (int)std::round(pes.second.params[nf + idx]); }
-    bool provideTemposync() const { return pes.second.isTemposync; }
-    bool provideKeytrack() const { return false; }
-};
-
-template <bool forBus> struct LiftedVoicePresetReceiver
-{
-    typename PartEffectsPane<forBus>::partFXStorage_t &pes;
-    SCXTEditor *editor;
-    dsp::processor::ProcessorType pt;
-    int nf, ni;
-    int streamingVersion{-1};
-    LiftedVoicePresetReceiver(typename PartEffectsPane<forBus>::partFXStorage_t &p, SCXTEditor *e,
-                              dsp::processor::ProcessorType t)
-        : pes(p), editor(e), pt(t), nf(dsp::processor::getProcessorFloatParamCount(t)),
-          ni(dsp::processor::getProcessorIntParamCount(t))
-    {
-    }
-
-    bool canReceiveForStreamingName(const std::string &s)
-    {
-        return s == dsp::processor::getProcessorStreamingName(pt);
-    }
-    bool receiveStreamingVersion(int v)
-    {
-        streamingVersion = v;
-        return true;
-    }
-    bool receiveFloatParam(size_t idx, float f)
-    {
-        if (idx >= (size_t)nf)
-            return false;
-        pes.second.params[idx] = f;
-        return true;
-    }
-    bool receiveDeactivated(size_t idx, bool b)
-    {
-        if (idx >= (size_t)nf)
-            return false;
-        pes.second.deact[idx] = b;
-        return true;
-    }
-    bool receiveIntParam(size_t idx, int i)
-    {
-        if (idx >= (size_t)ni)
-            return false;
-        // the stereo switch is held on, whatever the preset says
-        if (pes.first[nf + idx].type == sst::basic_blocks::params::ParamMetaData::NONE)
-            return true;
-        pes.second.params[nf + idx] = i;
-        return true;
-    }
-    bool receiveTemposync(bool b)
-    {
-        pes.second.isTemposync = b;
-        return true;
-    }
-    bool receiveKeytrack(bool) { return true; }
-
-    void onError(const std::string &s) { editor->displayError("Preset Load Error", s); }
-};
-} // namespace
-
 template <bool forBus> void PartEffectsPane<forBus>::addVoicePresetItems(juce::PopupMenu &p)
 {
-    auto pt = liftedType();
     auto ps = sst::voice_effects::presets::factoryPresetPathsFor(
-        dsp::processor::getProcessorStreamingName(pt));
-    if (!ps.empty())
+        dsp::processor::getProcessorStreamingName(liftedType()));
+    std::sort(ps.begin(), ps.end(),
+              [](auto &a, auto &b) { return strnatcasecmp(a.c_str(), b.c_str()) < 0; });
+    for (auto &item : ps)
     {
-        std::sort(ps.begin(), ps.end(),
-                  [](auto &a, auto &b) { return strnatcasecmp(a.c_str(), b.c_str()) < 0; });
-        for (auto &item : ps)
-        {
-            auto mi = fs::path(item).filename().stem().u8string();
-            p.addItem(mi, [ic = item, w = juce::Component::SafePointer(this)]() {
-                if (w)
-                    w->applyVoicePresetXML(
-                        sst::voice_effects::presets::factoryPresetContentByPath(ic));
-            });
-        }
+        p.addItem(fs::path(item).filename().stem().u8string(),
+                  [ic = item, w = juce::Component::SafePointer(this)]() {
+                      if (w)
+                          w->applyPreset(
+                              sst::voice_effects::presets::factoryPresetContentByPath(ic));
+                  });
     }
 
-    try
+    auto userPresets =
+        fxp::userPresets(editor->browser.fxPresetDirectory, getPartFXStorage().second.type);
+    if (!userPresets.empty())
+        p.addSeparator();
+    for (auto &item : userPresets)
     {
-        // the same folders the voice pane saves to
-        std::vector<fs::path> userPresets;
-        auto ud = editor->browser.voiceFxPresetDirectory;
-        std::string dn = dsp::processor::getProcessorName(pt);
-        std::string sdn = dsp::processor::getProcessorStreamingName(pt);
-        std::string sstdn = dsp::processor::getProcessorSSTVoiceDisplayName(pt);
-        std::vector<std::string> folders{dn};
-        if (sdn != dn)
-            folders.push_back(sdn);
-        if (sstdn != dn && sstdn != sdn)
-            folders.push_back(sstdn);
-        for (auto &pc : folders)
-        {
-            auto pth = ud / pc;
-            if (!fs::exists(pth))
-                continue;
-            for (auto &d : fs::directory_iterator(pth))
-                if (extensionMatches(d.path(), ".vcfx"))
-                    userPresets.push_back(d.path());
-        }
-
-        if (!userPresets.empty())
-        {
-            p.addSeparator();
-            std::sort(userPresets.begin(), userPresets.end(), [](auto &a, auto &b) {
-                return strnatcasecmp(a.filename().u8string().c_str(),
-                                     b.filename().u8string().c_str()) < 0;
-            });
-            for (auto &item : userPresets)
-            {
-                p.addItem(item.filename().stem().u8string(),
-                          [ic = item, w = juce::Component::SafePointer(this)]() {
-                              if (!w)
-                                  return;
-                              std::ifstream fst(ic);
-                              if (!fst.is_open())
-                              {
-                                  w->editor->displayError("Preset Load Error",
-                                                          "Unable to open preset file");
-                                  return;
-                              }
-                              std::stringstream iss;
-                              iss << fst.rdbuf();
-                              w->applyVoicePresetXML(iss.str());
-                          });
-            }
-        }
+        p.addItem(item.filename().stem().u8string(),
+                  [ic = item, w = juce::Component::SafePointer(this)]() {
+                      if (w)
+                          w->applyPreset(readPresetFile(ic));
+                  });
     }
-    catch (fs::filesystem_error &)
-    {
-    }
-
     p.addSeparator();
-    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
-        if (w)
-            w->saveVoicePreset();
-    });
-    p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)]() {
-        if (w)
-            w->loadVoicePreset();
-    });
-}
-
-template <bool forBus> void PartEffectsPane<forBus>::saveVoicePreset()
-{
-    auto pt = liftedType();
-    auto dir = editor->browser.voiceFxPresetDirectory / dsp::processor::getProcessorName(pt);
-    try
-    {
-        fs::create_directories(dir);
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>("Save Voice Effect Preset",
-                                                              juce::File(dir.u8string()), "*.vcfx");
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
-            juce::FileBrowserComponent::warnAboutOverwriting,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-                return;
-            auto f = guaranteeExtension(result[0], "*.vcfx");
-            auto ppa = LiftedVoicePresetProvider<forBus>(w->getPartFXStorage(), w->liftedType());
-            auto psv = sst::voice_effects::presets::toPreset(ppa);
-            if (!psv.empty() && !f.replaceWithText(psv))
-                w->editor->displayError("File Save", "Unable to save file");
-        });
-}
-
-template <bool forBus> void PartEffectsPane<forBus>::loadVoicePreset()
-{
-    auto pt = liftedType();
-    auto dir = editor->browser.voiceFxPresetDirectory / dsp::processor::getProcessorName(pt);
-    try
-    {
-        if (!fs::exists(dir))
-            dir = editor->browser.voiceFxPresetDirectory;
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>("Load Voice Effect Preset",
-                                                              juce::File(dir.u8string()), "*.vcfx");
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::openMode,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-                return;
-            w->applyVoicePresetXML(result[0].loadFileAsString().toStdString());
-        });
-}
-
-template <bool forBus> void PartEffectsPane<forBus>::applyVoicePresetXML(const std::string &str)
-{
-    auto &pes = getPartFXStorage();
-    auto copy = pes.second;
-    auto pra = LiftedVoicePresetReceiver<forBus>(pes, editor, liftedType());
-    if (sst::voice_effects::presets::fromPreset(str, pra))
-    {
-        busEffectStorageChangedFromGUI();
-        rebuild();
-    }
-    else
-    {
-        pes.second = copy;
-    }
 }
 
 // Explicit Instantiate

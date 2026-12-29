@@ -1,0 +1,5 @@
+<sst-voice-effect effect-streaming-version="1" preset-streaming-version="1" effect="ringmod-fx" temposync="0" keytrack="1">
+    <float-param index="0" value="5.000000" deactivated="0" />
+    <int-param index="0" value="2" />
+    <int-param index="1" value="1" />
+</sst-voice-effect>

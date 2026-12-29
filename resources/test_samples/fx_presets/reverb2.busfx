@@ -1,0 +1,14 @@
+<sst-effect effect-streaming-version="1" preset-streaming-version="1" effect="reverb2">
+    <param index="0" type="f" value="-3.000000" deactivated="0" extended="0" />
+    <param index="1" type="f" value="0.100000" deactivated="0" extended="0" />
+    <param index="2" type="f" value="1.500000" deactivated="0" extended="0" />
+    <param index="3" type="f" value="0.900000" deactivated="0" extended="0" />
+    <param index="4" type="f" value="0.800000" deactivated="0" extended="0" />
+    <param index="5" type="f" value="0.400000" deactivated="0" extended="0" />
+    <param index="6" type="f" value="0.200000" deactivated="0" extended="0" />
+    <param index="7" type="f" value="0.300000" deactivated="0" extended="0" />
+    <param index="8" type="f" value="3.000000" deactivated="0" extended="0" />
+    <param index="9" type="f" value="0.600000" deactivated="0" extended="0" />
+    <param index="10" type="f" value="0.000000" deactivated="0" extended="0" />
+    <param index="11" type="f" value="0.000000" deactivated="0" extended="0" />
+</sst-effect>

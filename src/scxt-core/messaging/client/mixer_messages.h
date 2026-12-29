@@ -29,6 +29,7 @@
 #define SCXT_SRC_SCXT_CORE_MESSAGING_CLIENT_MIXER_MESSAGES_H
 
 #include "client_macros.h"
+#include "browser/fx_presets.h"
 #include "engine/bus.h"
 #include "engine/part.h"
 #include "engine/lifted_processor_effect.h"
@@ -188,19 +189,22 @@ inline void applyBusEffectParam(engine::Engine &e, int bus, int part, int slot, 
     }
 }
 
+inline bool isBusEffectSlot(int bus, int part, int slot)
+{
+    if (bus >= 0)
+        return part < 0 && bus < engine::Patch::Busses::busCount && slot >= 0 &&
+               slot < engine::Bus::maxEffectsPerBus;
+    return part >= 0 && part < numParts && slot >= 0 && slot < maxEffectsPerPart;
+}
+
 using setBusEffectParam_t =
     std::tuple<int, int, int, int, float>; // bus/-1, part/-1, fx slot, param, value
 inline void setBusEffectParam(const setBusEffectParam_t &payload, engine::Engine &engine,
                               messaging::MessageController &cont)
 {
     auto [bus, part, slot, idx, v] = payload;
-    bool ok = idx >= 0 && idx < engine::BusEffectStorage::maxBusEffectParams;
-    if (bus >= 0)
-        ok = ok && part < 0 && bus < engine::Patch::Busses::busCount && slot >= 0 &&
-             slot < engine::Bus::maxEffectsPerBus;
-    else
-        ok = ok && part >= 0 && part < numParts && slot >= 0 && slot < maxEffectsPerPart;
-    if (!ok)
+    if (idx < 0 || idx >= engine::BusEffectStorage::maxBusEffectParams ||
+        !isBusEffectSlot(bus, part, slot))
     {
         SCLOG_IF(warnings, "SetBusEffectParam out of range " << SCD(bus) << SCD(part) << SCD(slot)
                                                              << SCD(idx));
@@ -214,6 +218,71 @@ inline void setBusEffectParam(const setBusEffectParam_t &payload, engine::Engine
 }
 CLIENT_TO_SERIAL(SetBusEffectParam, c2s_set_mixer_effect_param, setBusEffectParam_t,
                  setBusEffectParam(payload, engine, cont));
+
+// changes the slot to the preset's effect, then loads the preset, as one undo step
+using loadBusEffectPreset_t =
+    std::tuple<int, int, int, std::string>; // bus/-1, part/-1, fx slot, preset content
+inline void loadBusEffectPreset(const loadBusEffectPreset_t &payload, engine::Engine &engine,
+                                messaging::MessageController &cont)
+{
+    namespace fxp = browser::fx_presets;
+    const auto &[bus, part, slot, content] = payload;
+    if (!isBusEffectSlot(bus, part, slot))
+    {
+        SCLOG_IF(warnings,
+                 "LoadBusEffectPreset out of range " << SCD(bus) << SCD(part) << SCD(slot));
+        return;
+    }
+    auto need = fxp::effectNeeded(content);
+    if (!need.ok() || need.bus == engine::AvailableBusEffects::none)
+    {
+        RAISE_ERROR_CONT(cont, "Preset Load Error",
+                         need.ok() ? need.name + " only runs on zones and groups" : need.error);
+        return;
+    }
+
+    undo::pushPayloadUndoFor<undo::BusEffectSpec>(engine, {{part, bus, slot}},
+                                                  undo::mixerUndoIndex(bus, part, slot));
+
+    auto pt = engine::getLiftedProcessorType(need.bus);
+    // cached here so the audio thread only looks it up
+    if (pt != dsp::processor::proct_none)
+        engine::LiftedProcessorEffect::stereoIntIndexFor(&engine, pt);
+
+    cont.scheduleAudioThreadCallbackUnderStructureLock(
+        [p = payload, type = need.bus, pt](auto &e) {
+            const auto &[bus, part, slot, content] = p;
+            auto change = [&, slot = slot](auto &owner, engine::BusEffectStorage &st) {
+                auto active = st.isActive;
+                st = {};
+                st.isActive = active;
+                owner.setBusEffectType(e, slot, type);
+                fxp::load(std::get<3>(p), st);
+                if (pt != dsp::processor::proct_none)
+                    engine::LiftedProcessorEffect::holdStereoOn(&e, pt, st);
+            };
+            if (bus >= 0)
+            {
+                auto &b = e.getPatch()->busses.busByAddress((engine::BusAddress)bus);
+                change(b, b.busEffectStorage[slot]);
+            }
+            else
+            {
+                auto &pr = *e.getPatch()->getPart(part);
+                change(pr, pr.partEffectStorage[slot]);
+            }
+        },
+        [bus = bus, part = part, slot = slot](const auto &e) {
+            if (bus >= 0)
+                e.getPatch()
+                    ->busses.busByAddress((engine::BusAddress)bus)
+                    .sendBusEffectInfoToClient(e, slot);
+            else
+                e.getPatch()->getPart(part)->sendBusEffectInfoToClient(e, slot);
+        });
+}
+CLIENT_TO_SERIAL(LoadBusEffectPreset, c2s_load_mixer_effect_preset, loadBusEffectPreset_t,
+                 loadBusEffectPreset(payload, engine, cont));
 
 using setBusSendStorage_t = std::tuple<int, engine::Bus::BusSendStorage>;
 inline void setBusSendStorage(const setBusSendStorage_t &payload, engine::Engine &engine,

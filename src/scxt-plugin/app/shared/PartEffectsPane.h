@@ -118,13 +118,10 @@ struct PartEffectsPane : public HasEditor,
 
     void loadPreset();
     void savePreset();
-    void applyPresetXML(const std::string &);
+    void applyPreset(const std::string &);
 
-    // lifted voice processors use voice fx presets, remapped into the bus slots
+    // factory and user presets of a lifted voice processor
     void addVoicePresetItems(juce::PopupMenu &p);
-    void loadVoicePreset();
-    void saveVoicePreset();
-    void applyVoicePresetXML(const std::string &);
 
     void paintMetadata(juce::Graphics &g, const juce::Rectangle<int> &into);
 

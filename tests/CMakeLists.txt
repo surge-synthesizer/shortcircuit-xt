@@ -19,6 +19,7 @@ add_executable(scxt-test
 		processor_role_remap_tests.cpp
 		vfx_temposync_tests.cpp
 		lifted_bus_fx_tests.cpp
+		fx_preset_tests.cpp
 		generator_tests.cpp
 
 		ui_basics.cpp
