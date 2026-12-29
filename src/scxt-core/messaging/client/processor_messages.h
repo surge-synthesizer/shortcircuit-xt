@@ -144,6 +144,8 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                         if (g->processorStorage[which].type != st.type)
                             g->setProcessorType(which, st.type, true);
                         g->processorStorage[which] = st;
+                        // a type change describes the default keytrack and ints
+                        g->setupProcessorControlDescriptions(which, st.type);
                         g->checkOrAdjustIntConsistency(which, false);
                     }
                     engine::Group::notifySerialOfProcessorRefresh(e, which);
@@ -182,6 +184,7 @@ inline void setFullProcessorStorage(sendFullProcessorStorage_t payload, engine::
                         if (z->processorStorage[which].type != st.type)
                             z->setProcessorType(which, st.type, true);
                         z->processorStorage[which] = st;
+                        z->setupProcessorControlDescriptions(which, st.type);
                         z->checkOrAdjustIntConsistency(which, false);
                     }
 

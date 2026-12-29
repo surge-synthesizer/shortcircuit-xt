@@ -422,6 +422,9 @@ struct SCXTEditor : sst::jucegui::components::WindowPanel,
     void promptOKCancel(
         const std::string &title, const std::string &message, std::function<void()> onOK,
         std::function<void()> onCancel = []() {});
+    void promptYesNo(
+        const std::string &title, const std::string &message, std::function<void()> onYes,
+        std::function<void()> onNo = []() {});
     void displayError(const std::string &title, const std::string &message);
 
     /*

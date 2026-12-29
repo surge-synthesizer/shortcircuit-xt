@@ -34,6 +34,7 @@
 
 #include "app/shared/UIHelpers.h"
 #include "app/shared/VoiceFxLayouts.h"
+#include "app/shared/FxPresetFiles.h"
 
 #include "messaging/client/client_serial.h"
 #include "messaging/client/client_messages.h"
@@ -60,6 +61,7 @@ namespace scxt::ui::app::edit_screen
 {
 namespace cmsg = scxt::messaging::client;
 namespace jcmp = sst::jucegui::components;
+namespace fxp = scxt::browser::fx_presets;
 
 ProcessorPane::ProcessorPane(SCXTEditor *e, int index, bool fz)
     : jcmp::NamedPanel("PROCESSOR " + std::to_string(index + 1)), HasEditor(e), index(index),
@@ -167,76 +169,30 @@ void ProcessorPane::showPresetsMenu()
                 if (!w)
                     return;
 
-                auto xml = sst::voice_effects::presets::factoryPresetContentByPath(ic);
-                w->applyPresetXML(xml);
+                w->applyPreset(sst::voice_effects::presets::factoryPresetContentByPath(ic));
             });
         }
     }
 
-    try
+    auto userPresets = fxp::userPresets(editor->browser.fxPresetDirectory, processorView.type);
+    if (!userPresets.empty())
     {
-        std::vector<fs::path> userPresets;
-        auto ud = editor->browser.voiceFxPresetDirectory;
-        std::string dn = dsp::processor::getProcessorName(processorView.type);
-        std::string sdn = dsp::processor::getProcessorStreamingName(processorView.type);
-        std::string sstdn = dsp::processor::getProcessorSSTVoiceDisplayName(processorView.type);
-        if (sstdn == dn)
-            sstdn = "SKIPSKIP";
-        for (auto &pc : {dn, sdn, sstdn})
+        p.addSeparator();
+        for (auto &item : userPresets)
         {
-            if (pc == "SKIPSKIP")
-                continue;
-            auto pth = ud / pc;
-            if (!fs::exists(pth))
-            {
-                continue;
-            }
-
-            for (auto &d : fs::directory_iterator(pth))
-            {
-                if (extensionMatches(d.path(), ".vcfx"))
-                {
-                    userPresets.push_back(d.path());
-                }
-            }
+            p.addItem(item.filename().stem().u8string(),
+                      [ic = item, w = juce::Component::SafePointer(this)]() {
+                          if (w)
+                              w->applyPreset(shared::readPresetFile(ic));
+                      });
         }
-
-        if (!userPresets.empty())
-        {
-            p.addSeparator();
-            std::sort(userPresets.begin(), userPresets.end(), [](auto &a, auto &b) {
-                return strnatcasecmp(a.filename().u8string().c_str(),
-                                     b.filename().u8string().c_str()) < 0;
-            });
-            for (auto &item : userPresets)
-            {
-                auto pt = item.filename().stem().u8string();
-                p.addItem(pt, [ic = item, w = juce::Component::SafePointer(this)]() {
-                    if (!w)
-                        return;
-                    std::ifstream fst(ic);
-                    if (!fst.is_open())
-                    {
-                        w->editor->displayError("Preset Load Error", "Unable to open preset file");
-                        return;
-                    }
-                    std::stringstream iss;
-                    iss << fst.rdbuf();
-                    std::string xml((std::istreambuf_iterator<char>(iss)),
-                                    std::istreambuf_iterator<char>());
-                    w->applyPresetXML(xml);
-                });
-            }
-        }
-    }
-    catch (fs::filesystem_error &e)
-    {
     }
     p.addSeparator();
-    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)] {
-        if (w)
-            w->savePreset();
-    });
+    p.addItem("Save Preset...", !multiZone && processorView.type != dsp::processor::proct_none,
+              false, [w = juce::Component::SafePointer(this)] {
+                  if (w)
+                      w->savePreset();
+              });
     p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)] {
         if (w)
             w->loadPreset();
@@ -266,187 +222,70 @@ void ProcessorPane::showPresetsMenu()
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
 
-struct PresetProviderAdapter
-{
-    const ProcessorPane &p;
-    PresetProviderAdapter(ProcessorPane &pn) : p(pn) {}
-
-    std::string provideStreamingName() const
-    {
-        return dsp::processor::getProcessorStreamingName(p.processorView.type);
-    }
-
-    int provideStreamingVersion() const
-    {
-        return dsp::processor::getProcessorStreamingVersion(p.processorView.type);
-    }
-    size_t provideFloatParamCount() const
-    {
-        return dsp::processor::getProcessorFloatParamCount(p.processorView.type);
-    }
-
-    size_t provideIntParamCount() const
-    {
-        return dsp::processor::getProcessorIntParamCount(p.processorView.type);
-    }
-
-    float provideFloatParam(size_t idx) const { return p.processorView.floatParams[idx]; }
-
-    bool provideDeactivated(size_t idx) const { return p.processorView.deactivated[idx]; }
-
-    int provideIntParam(size_t idx) const { return p.processorView.intParams[idx]; }
-
-    bool provideTemposync() const { return p.processorView.isTemposynced; }
-
-    bool provideKeytrack() const { return p.processorView.isKeytracked; }
-};
-
-struct PresetReceiverAdapter
-{
-    ProcessorPane &p;
-    int streamingVersion{-1};
-    PresetReceiverAdapter(ProcessorPane &pn) : p(pn) {}
-
-    bool canReceiveForStreamingName(const std::string &s)
-    {
-        auto sn = dsp::processor::getProcessorStreamingName(p.processorView.type);
-        return sn == s;
-    }
-
-    bool receiveStreamingVersion(int v)
-    {
-        streamingVersion = v;
-        return true;
-    }
-
-    bool receiveFloatParam(size_t idx, float f)
-    {
-        if (idx < 0 || idx >= maxProcessorFloatParams)
-            return false;
-        p.processorView.floatParams[idx] = f;
-        return true;
-    }
-    bool receiveDeactivated(size_t idx, bool b)
-    {
-        if (idx < 0 || idx >= maxProcessorFloatParams)
-            return false;
-        p.processorView.deactivated[idx] = b;
-
-        return true;
-    }
-    bool receiveIntParam(size_t idx, int i)
-    {
-        if (idx < 0 || idx >= maxProcessorIntParams)
-            return false;
-        p.processorView.intParams[idx] = i;
-
-        return true;
-    }
-    bool receiveTemposync(bool b)
-    {
-        p.processorView.isTemposynced = b;
-        return true;
-    }
-    bool receiveKeytrack(bool b)
-    {
-        p.processorView.isKeytracked = b;
-        return true;
-    }
-
-    void onError(const std::string &s) { p.editor->displayError("Preset Load Error", s); }
-};
-
 void ProcessorPane::savePreset()
 {
-    auto dir = editor->browser.voiceFxPresetDirectory;
-    auto sfx = dsp::processor::getProcessorName(processorView.type);
-    dir = dir / sfx;
-    try
-    {
-        fs::create_directories(dir);
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>("Save Voice Effect Preset",
-                                                              juce::File(dir.u8string()), "*.vcfx");
-
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
-            juce::FileBrowserComponent::warnAboutOverwriting,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-            {
-                return;
-            }
-            auto f = shared::guaranteeExtension(result[0], "*.vcfx");
-            auto ppa = PresetProviderAdapter(*w);
-            auto psv = sst::voice_effects::presets::toPreset(ppa);
-            if (!psv.empty())
-            {
-                if (!f.replaceWithText(psv))
-                {
-                    w->editor->displayError("File Save", "Unable to save file");
-                }
-            }
-        });
+    shared::chooseFxPresetToSave(this, editor, fxp::folderFor(processorView.type),
+                                 [this]() { return fxp::save(processorView); });
 }
 
 void ProcessorPane::loadPreset()
 {
-    auto dir = editor->browser.voiceFxPresetDirectory;
-    auto sfx = dsp::processor::getProcessorName(processorView.type);
-    dir = dir / sfx;
-    try
-    {
-        if (!fs::exists(dir))
-            dir = editor->browser.voiceFxPresetDirectory;
-    }
-    catch (fs::filesystem_error &)
-    {
-    }
-    editor->fileChooser = std::make_unique<juce::FileChooser>("Load Voice Effect Preset",
-                                                              juce::File(dir.u8string()), "*.vcfx");
-
-    editor->fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::openMode,
-        [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            if (!w)
-                return;
-            auto result = c.getResults();
-            if (result.isEmpty() || result.size() > 1)
-            {
-                return;
-            }
-            auto str = result[0].loadFileAsString().toStdString();
-            w->applyPresetXML(str);
-        });
+    shared::chooseFxPresetToLoad(this, editor, fxp::folderFor(processorView.type),
+                                 [this](const std::string &s) { applyPreset(s); });
 }
 
-void ProcessorPane::applyPresetXML(const std::string &str)
+void ProcessorPane::applyPreset(const std::string &content)
 {
-    auto pvcopy = processorView;
-    auto pra = PresetReceiverAdapter(*this);
-    auto psv = sst::voice_effects::presets::fromPreset(str, pra);
-    if (psv)
+    namespace dproc = dsp::processor;
+    static constexpr const char *title{"Preset Load Error"};
+
+    auto need = fxp::effectNeeded(content);
+    if (need.ok() && !multiZone && need.proc == processorView.type &&
+        need.proc != dproc::proct_none)
     {
-        // TODO : Streaming version
-        if (pra.streamingVersion !=
-            dsp::processor::getProcessorStreamingVersion(processorView.type))
+        auto res = fxp::load(content, processorView);
+        if (!res.ok())
         {
-            editor->displayError("Preset Load Error", "Preset version mismatch - code this!");
+            editor->displayError(title, res.error);
+            return;
         }
         sendToSerialization(cmsg::SendFullProcessorStorage({forZone, index, processorView}));
         rebuildControlsFromDescription();
+        return;
     }
-    else
+
+    // the view of a mixed selection is left over from whatever was selected before
+    auto changed = multiZone ? dproc::ProcessorStorage() : processorView;
+    auto res = fxp::loadChangingType(content, changed);
+    if (!res.ok())
     {
-        processorView = pvcopy;
+        editor->displayError(title, res.error);
+        return;
     }
+    const auto &all = editor->allProcessors;
+    if (forZone && std::any_of(all.begin(), all.end(), [t = changed.type](const auto &d) {
+            return d.id == t && d.groupOnly;
+        }))
+    {
+        editor->displayError(title, need.name + " doesn't run on zones");
+        return;
+    }
+
+    std::string from;
+    if (multiZone)
+        from = "multiple types";
+    else if (processorView.type != dproc::proct_none)
+        from = dproc::getProcessorName(processorView.type);
+    shared::confirmFxChange(editor, "Processor " + std::to_string(index + 1), from,
+                            dproc::getProcessorName(changed.type),
+                            // the pane follows once the engine sends the new effect back
+                            [w = juce::Component::SafePointer(this), changed]() {
+                                if (w)
+                                    w->sendToSerialization(cmsg::SendFullProcessorStorage(
+                                        {w->forZone, w->index, changed}));
+                            });
 }
+
 void ProcessorPane::resetControls()
 {
     getContentAreaComponent()->removeAllChildren();

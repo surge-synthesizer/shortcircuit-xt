@@ -61,8 +61,6 @@ Browser::Browser(BrowserDB &db, const infrastructure::DefaultsProvider &dp, cons
     themeDirectory = create("Themes");
     modulatorPresetDirectory = create("Modulator Presets");
     fxPresetDirectory = create("FX Presets");
-    voiceFxPresetDirectory = create("FX Presets");
-    busFxPresetDirectory = create("FX Presets");
 }
 
 std::vector<Browser::indexedRootPath_t> Browser::getRootPathsForDeviceView() const
