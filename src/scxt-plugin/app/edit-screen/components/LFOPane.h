@@ -120,8 +120,7 @@ struct LfoPane : sst::jucegui::components::NamedPanel, app::HasEditor
     void doSavePreset();
     void doLoadPreset();
 
-    std::optional<std::string> streamToJSON() const;
-    void unstreamFromJSON(const std::string &);
+    void applyPreset(const juce::File &);
 
     void setTabsForGLFO();
 

@@ -52,10 +52,7 @@
 #include "app/shared/UIHelpers.h"
 #include "sst/jucegui/components/TextPushButton.h"
 
-#include <tao/json/to_string.hpp>
-#include <tao/json/from_string.hpp>
-#include <tao/json/contrib/traits.hpp>
-#include <tao/json/events/from_string.hpp>
+#include "browser/modulator_presets.h"
 
 #include "json/scxt_traits.h"
 
@@ -1963,11 +1960,30 @@ void LfoPane::showModulatorShapeMenu()
     p.addItem("Step Sequencer", makeInit(modulation::ModulatorStorage::ModulatorShape::STEP));
     p.addItem("Envelope", makeInit(modulation::ModulatorStorage::ModulatorShape::LFO_ENV));
     p.addSeparator();
-    p.addItem("Factory Presets", editor->makeComingSoon("Factory LFO Presets"));
-    p.addItem("User Presets", editor->makeComingSoon("Factory LFO Presets"));
-    p.addSeparator();
-    p.addItem("Save User Preset", [this]() { doSavePreset(); });
-    p.addItem("Load User Preset", [this]() { doLoadPreset(); });
+
+    std::function<juce::PopupMenu(const browser::modulator_presets::Folder &)> presetMenu =
+        [&presetMenu, that = this](const auto &folder) {
+            auto res = juce::PopupMenu();
+            for (const auto &sub : folder.folders)
+                res.addSubMenu(juce::String::fromUTF8(sub.name.c_str()), presetMenu(sub));
+            for (const auto &preset : folder.presets)
+                res.addItem(juce::String::fromUTF8(preset.stem().u8string().c_str()),
+                            [preset, w = juce::Component::SafePointer(that)]() {
+                                if (w)
+                                    w->applyPreset(shared::fsPathToJuceFile(preset));
+                            });
+            return res;
+        };
+    auto user = browser::modulator_presets::userPresets(editor->browser.modulatorPresetDirectory);
+    p.addSubMenu("User Presets", presetMenu(user), !user.empty());
+    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->doSavePreset();
+    });
+    p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)]() {
+        if (w)
+            w->doLoadPreset();
+    });
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
@@ -1978,100 +1994,51 @@ std::string LfoPane::getShapeMenuLabel()
     return *modulatorShapeA->description.valueToString((float)ms.modulatorShape);
 }
 
+void LfoPane::applyPreset(const juce::File &f)
+{
+    auto ms = modulatorStorageData[selectedTab];
+    auto res = browser::modulator_presets::load(f.loadFileAsString().toStdString(), ms);
+    if (!res.ok())
+    {
+        editor->displayError("Load Modulator Preset", res.error);
+        return;
+    }
+    modulatorStorageData[selectedTab] = ms;
+    sendToSerialization(cmsg::UpdateFullModStorageForGroupsOrZones({forZone, selectedTab, ms}));
+}
+
 void LfoPane::doLoadPreset()
 {
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Load Modulator Preset", juce::File(editor->browser.modulatorPresetDirectory.u8string()),
-        "*.scmod");
+        "Load Modulator Preset", shared::fsPathToJuceFile(editor->browser.modulatorPresetDirectory),
+        browser::modulator_presets::wildcard);
     fileChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles |
                                  juce::FileBrowserComponent::openMode,
                              [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-                                 if (!w)
-                                     return;
                                  auto result = c.getResults();
-                                 if (result.isEmpty() || result.size() > 1)
-                                 {
-                                     return;
-                                 }
-                                 auto f = result.getFirst();
-                                 auto content = f.loadFileAsString().toStdString();
-                                 if (!content.empty())
-                                 {
-                                     w->unstreamFromJSON(content);
-                                 }
+                                 if (w && result.size() == 1)
+                                     w->applyPreset(result[0]);
                              });
 }
+
 void LfoPane::doSavePreset()
 {
+    // the tab or selection can change while the dialog is up
+    auto content = browser::modulator_presets::save(modulatorStorageData[selectedTab]);
     fileChooser = std::make_unique<juce::FileChooser>(
-        "Save Modulator Preset", juce::File(editor->browser.modulatorPresetDirectory.u8string()),
-        "*.scmod");
-    fileChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles |
-                                 juce::FileBrowserComponent::saveMode |
-                                 juce::FileBrowserComponent::warnAboutOverwriting,
-                             [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-                                 if (!w)
-                                     return;
-                                 auto result = c.getResults();
-                                 if (result.isEmpty() || result.size() > 1)
-                                 {
-                                     return;
-                                 }
-                                 auto f = shared::guaranteeExtension(result.getFirst(), "*.scmod");
-                                 if (f.existsAsFile() || f.create())
-                                 {
-                                     auto s = w->streamToJSON();
-                                     if (s.has_value())
-                                         f.replaceWithText(*s);
-                                 }
-                             });
-}
-
-using ssmap_t = std::map<std::string, uint64_t>;
-using streamLfo_t = std::tuple<ssmap_t, modulation::ModulatorStorage>;
-std::optional<std::string> LfoPane::streamToJSON() const
-{
-    using ssmap_t = std::map<std::string, uint64_t>;
-    ssmap_t ssmap;
-    ssmap["modulatorStreamVersion"] = 1;
-    ssmap["engineStreamVersion"] = scxt::currentStreamingVersion;
-    streamLfo_t versionedStorage{ssmap, modulatorStorageData[selectedTab]};
-
-    try
-    {
-        auto jsonv = json::scxt_value(versionedStorage);
-        std::ostringstream oss;
-        tao::json::events::transformer<tao::json::events::to_pretty_stream> consumer(oss, 3);
-        tao::json::events::from_value(consumer, jsonv);
-        return oss.str();
-    }
-    catch (const std::exception &e)
-    {
-        editor->displayError("LFO Preset Stream Error", e.what());
-    }
-    return std::nullopt;
-}
-
-void LfoPane::unstreamFromJSON(const std::string &json)
-{
-    try
-    {
-        streamLfo_t versionedStorage;
-        tao::json::events::transformer<tao::json::events::to_basic_value<json::scxt_traits>>
-            consumer;
-        tao::json::events::from_string(consumer, json);
-        auto jv = std::move(consumer.value);
-        jv.to(versionedStorage);
-
-        auto &ms = std::get<1>(versionedStorage);
-
-        modulatorStorageData[selectedTab] = ms;
-        sendToSerialization(cmsg::UpdateFullModStorageForGroupsOrZones({forZone, selectedTab, ms}));
-    }
-    catch (const std::exception &e)
-    {
-        editor->displayError("LFO Preset Unstream Error", e.what());
-    }
+        "Save Modulator Preset", shared::fsPathToJuceFile(editor->browser.modulatorPresetDirectory),
+        browser::modulator_presets::wildcard);
+    fileChooser->launchAsync(
+        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
+            juce::FileBrowserComponent::warnAboutOverwriting,
+        [content, w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
+            auto result = c.getResults();
+            if (!w || result.size() != 1)
+                return;
+            auto f = shared::guaranteeExtension(result[0], browser::modulator_presets::wildcard);
+            if (!f.replaceWithText(content))
+                w->editor->displayError("Save Modulator Preset", "Unable to save file");
+        });
 }
 
 } // namespace scxt::ui::app::edit_screen

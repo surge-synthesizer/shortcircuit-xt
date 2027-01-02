@@ -20,6 +20,7 @@ add_executable(scxt-test
 		vfx_temposync_tests.cpp
 		lifted_bus_fx_tests.cpp
 		fx_preset_tests.cpp
+		modulator_preset_tests.cpp
 		generator_tests.cpp
 
 		ui_basics.cpp
