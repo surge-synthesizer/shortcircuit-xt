@@ -75,6 +75,7 @@ struct Browser
     fs::path patchIODirectory;         // user/Patches
     fs::path themeDirectory;           // user/Themes
     fs::path modulatorPresetDirectory; // user/Modulator\ Presets
+    fs::path envelopePresetDirectory;  // user/Envelope\ Presets
     fs::path fxPresetDirectory;        // user/FX\ Presets
 
     /*

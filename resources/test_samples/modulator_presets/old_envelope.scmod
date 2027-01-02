@@ -1,0 +1,63 @@
+[
+  {
+    "engineStreamVersion": 539232280,
+    "modulatorStreamVersion": 1
+  },
+  {
+    "curveLfoStorage": {},
+    "envLfoStorage": {
+      "attack": 0.25,
+      "aShape": 0.5,
+      "dShape": -0.25,
+      "rateMul": 0.0
+    },
+    "modulatorShape": {
+      "e": "lenv"
+    },
+    "rate": 1.5,
+    "start_phase": 0.0,
+    "stepLfoStorage": {
+      "data": [
+        0.5,
+        -0.5,
+        0.25,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ],
+      "rateIsForSingleStep": false,
+      "repeat": 3,
+      "smooth": 1.0
+    },
+    "temposync": false,
+    "triggerMode": {
+      "e": "kt"
+    }
+  }
+]

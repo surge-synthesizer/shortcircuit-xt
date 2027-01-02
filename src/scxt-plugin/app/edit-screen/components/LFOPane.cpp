@@ -52,10 +52,7 @@
 #include "app/shared/UIHelpers.h"
 #include "sst/jucegui/components/TextPushButton.h"
 
-#include <tao/json/to_string.hpp>
-#include <tao/json/from_string.hpp>
-#include <tao/json/contrib/traits.hpp>
-#include <tao/json/events/from_string.hpp>
+#include "app/shared/ModulatorPresetFiles.h"
 
 #include "json/scxt_traits.h"
 
@@ -1963,11 +1960,13 @@ void LfoPane::showModulatorShapeMenu()
     p.addItem("Step Sequencer", makeInit(modulation::ModulatorStorage::ModulatorShape::STEP));
     p.addItem("Envelope", makeInit(modulation::ModulatorStorage::ModulatorShape::LFO_ENV));
     p.addSeparator();
-    p.addItem("Factory Presets", editor->makeComingSoon("Factory LFO Presets"));
-    p.addItem("User Presets", editor->makeComingSoon("Factory LFO Presets"));
-    p.addSeparator();
-    p.addItem("Save User Preset", [this]() { doSavePreset(); });
-    p.addItem("Load User Preset", [this]() { doLoadPreset(); });
+
+    shared::addModulatorPresetItems(
+        this, p,
+        {editor->browser.modulatorPresetDirectory, browser::modulator_presets::lfoExtension,
+         "Modulator",
+         [this]() { return browser::modulator_presets::save(modulatorStorageData[selectedTab]); },
+         [this](const auto &content) { return applyPreset(content); }});
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
@@ -1978,100 +1977,16 @@ std::string LfoPane::getShapeMenuLabel()
     return *modulatorShapeA->description.valueToString((float)ms.modulatorShape);
 }
 
-void LfoPane::doLoadPreset()
+browser::modulator_presets::Result LfoPane::applyPreset(const std::string &content)
 {
-    fileChooser = std::make_unique<juce::FileChooser>(
-        "Load Modulator Preset", juce::File(editor->browser.modulatorPresetDirectory.u8string()),
-        "*.scmod");
-    fileChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles |
-                                 juce::FileBrowserComponent::openMode,
-                             [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-                                 if (!w)
-                                     return;
-                                 auto result = c.getResults();
-                                 if (result.isEmpty() || result.size() > 1)
-                                 {
-                                     return;
-                                 }
-                                 auto f = result.getFirst();
-                                 auto content = f.loadFileAsString().toStdString();
-                                 if (!content.empty())
-                                 {
-                                     w->unstreamFromJSON(content);
-                                 }
-                             });
-}
-void LfoPane::doSavePreset()
-{
-    fileChooser = std::make_unique<juce::FileChooser>(
-        "Save Modulator Preset", juce::File(editor->browser.modulatorPresetDirectory.u8string()),
-        "*.scmod");
-    fileChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles |
-                                 juce::FileBrowserComponent::saveMode |
-                                 juce::FileBrowserComponent::warnAboutOverwriting,
-                             [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-                                 if (!w)
-                                     return;
-                                 auto result = c.getResults();
-                                 if (result.isEmpty() || result.size() > 1)
-                                 {
-                                     return;
-                                 }
-                                 auto f = shared::guaranteeExtension(result.getFirst(), "*.scmod");
-                                 if (f.existsAsFile() || f.create())
-                                 {
-                                     auto s = w->streamToJSON();
-                                     if (s.has_value())
-                                         f.replaceWithText(*s);
-                                 }
-                             });
-}
-
-using ssmap_t = std::map<std::string, uint64_t>;
-using streamLfo_t = std::tuple<ssmap_t, modulation::ModulatorStorage>;
-std::optional<std::string> LfoPane::streamToJSON() const
-{
-    using ssmap_t = std::map<std::string, uint64_t>;
-    ssmap_t ssmap;
-    ssmap["modulatorStreamVersion"] = 1;
-    ssmap["engineStreamVersion"] = scxt::currentStreamingVersion;
-    streamLfo_t versionedStorage{ssmap, modulatorStorageData[selectedTab]};
-
-    try
+    auto ms = modulatorStorageData[selectedTab];
+    auto res = browser::modulator_presets::load(content, ms);
+    if (res.ok())
     {
-        auto jsonv = json::scxt_value(versionedStorage);
-        std::ostringstream oss;
-        tao::json::events::transformer<tao::json::events::to_pretty_stream> consumer(oss, 3);
-        tao::json::events::from_value(consumer, jsonv);
-        return oss.str();
-    }
-    catch (const std::exception &e)
-    {
-        editor->displayError("LFO Preset Stream Error", e.what());
-    }
-    return std::nullopt;
-}
-
-void LfoPane::unstreamFromJSON(const std::string &json)
-{
-    try
-    {
-        streamLfo_t versionedStorage;
-        tao::json::events::transformer<tao::json::events::to_basic_value<json::scxt_traits>>
-            consumer;
-        tao::json::events::from_string(consumer, json);
-        auto jv = std::move(consumer.value);
-        jv.to(versionedStorage);
-
-        auto &ms = std::get<1>(versionedStorage);
-
         modulatorStorageData[selectedTab] = ms;
         sendToSerialization(cmsg::UpdateFullModStorageForGroupsOrZones({forZone, selectedTab, ms}));
     }
-    catch (const std::exception &e)
-    {
-        editor->displayError("LFO Preset Unstream Error", e.what());
-    }
+    return res;
 }
 
 } // namespace scxt::ui::app::edit_screen

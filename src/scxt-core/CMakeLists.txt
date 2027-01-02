@@ -4,6 +4,7 @@ add_library(${PROJECT_NAME} STATIC
         browser/browser.cpp
         browser/browser_db.cpp
         browser/fx_presets.cpp
+        browser/modulator_presets.cpp
         browser/scanner.cpp
 
         dsp/generator.cpp
