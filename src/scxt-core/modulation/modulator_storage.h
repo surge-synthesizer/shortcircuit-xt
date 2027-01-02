@@ -79,6 +79,17 @@ struct AdsrStorage
      */
     bool isTemposync{false};
 
+    // which note events start the envelope, when the group customizes them
+    enum TriggerOn : int32_t
+    {
+        TRIGGER_ON_NEW_VOICE = 1 << 0,
+        TRIGGER_ON_MOVE = 1 << 1,
+        TRIGGER_IN_RELEASE = 1 << 2,
+        TRIGGER_ON_ALL = TRIGGER_ON_NEW_VOICE | TRIGGER_ON_MOVE | TRIGGER_IN_RELEASE
+    };
+    static constexpr int32_t TRIGGER_FOLLOWS_PLAY_MODE{-1};
+    int32_t triggerOn{TRIGGER_FOLLOWS_PLAY_MODE};
+
     /*
      * Modulation-only rate multiplier. -3..3 maps to 1/8..8x via 2^x. No UI control;
      * exposed purely as a modulation target.

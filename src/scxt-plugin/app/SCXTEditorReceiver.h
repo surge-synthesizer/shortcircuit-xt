@@ -100,6 +100,7 @@ struct SCXTEditorReceiver
     void onGroupOrZoneMiscModStorageUpdated(const scxt::messaging::client::gzMiscStorageUpdate_t &);
     void
     onGroupOrZoneAudioModStorageUpdated(const scxt::messaging::client::gzAudioModStorageUpdate_t &);
+    void onEnvelopeTriggerContext(const scxt::messaging::client::envelopeTriggerContext_t &p);
     void onZoneOutputInfoUpdated(const scxt::messaging::client::zoneOutputInfoUpdate_t &p);
     void onGroupOutputInfoUpdated(const scxt::messaging::client::groupOutputInfoUpdate_t &p);
 

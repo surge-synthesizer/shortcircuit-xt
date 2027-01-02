@@ -138,11 +138,32 @@ struct Group : MoveableOnly<Group>,
         bool glideFromRelease{false};
 
         PlayMode playMode{POLY};
+        bool customEnvTriggers{false}; // zone envelopes choose their own trigger conditions
         NotePriority notePriority{LATEST};
 
         int32_t exclusiveGroup{0}; // 0 = off; voices in groups sharing the same non-zero ID
                                    // choke each other on note-on
     } outputInfo;
+
+    // the note events which start an envelope in this mode, unless customized
+    static int32_t defaultEnvTriggers(PlayMode pm)
+    {
+        using adsr_t = modulation::modulators::AdsrStorage;
+        return isLegatoLike(pm) ? adsr_t::TRIGGER_ON_NEW_VOICE | adsr_t::TRIGGER_IN_RELEASE
+                                : adsr_t::TRIGGER_ON_ALL;
+    }
+    bool hasCustomEnvTriggers() const
+    {
+        return outputInfo.customEnvTriggers && outputInfo.playMode != POLY;
+    }
+    int32_t envTriggersFor(const modulation::modulators::AdsrStorage &s, int egIndex) const
+    {
+        using adsr_t = modulation::modulators::AdsrStorage;
+        if (!hasCustomEnvTriggers() || s.triggerOn < 0)
+            return defaultEnvTriggers(outputInfo.playMode);
+        // an amp eg which never starts is a zone which never sounds
+        return s.triggerOn | (egIndex == 0 ? adsr_t::TRIGGER_ON_NEW_VOICE : 0);
+    }
 
     /*
      * The side effect an output info edit owes, dispatched on the edited field's offset. The

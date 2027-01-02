@@ -44,6 +44,7 @@ add_executable(scxt-test
 		legato_tests.cpp
 		auto_legato_tests.cpp
 		piano_mode_tests.cpp
+		custom_envelope_tests.cpp
 		sample_gated_tests.cpp
 		undo_tests.cpp
 		startup_patch_tests.cpp

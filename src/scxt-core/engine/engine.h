@@ -61,6 +61,7 @@
 
 #include "modulation/voice_matrix.h"
 #include "modulation/group_matrix.h"
+#include "modulation/envelope_snapshot.h"
 
 #include "undo_manager/undo.h"
 
@@ -528,6 +529,7 @@ struct Engine : MoveableOnly<Engine>, SampleRateSupport
             uint8_t key{60};
             float pitch{0.f};
             bool gated{true};
+            std::array<modulation::EnvelopeSnapshot, egsPerZone> envelopes{};
         };
         using continuationData_t = ContinuationData;
     };
@@ -575,6 +577,7 @@ struct Engine : MoveableOnly<Engine>, SampleRateSupport
             SCLOG_IF(warnings, "Retrigger Voice Unimplemented");
             assert(false);
         }
+        void unparkVoice(typename VMConfig::voice_t *);
         void moveVoice(typename VMConfig::voice_t *, uint16_t, uint16_t, uint16_t, float);
         void moveAndRetriggerVoice(typename VMConfig::voice_t *, uint16_t, uint16_t, uint16_t,
                                    float);

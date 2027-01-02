@@ -44,6 +44,8 @@
 
 namespace scxt::ui::app::edit_screen
 {
+struct EnvelopeTriggerLines;
+
 struct AdsrPane : sst::jucegui::components::NamedPanel, HasEditor
 {
     typedef connectors::PayloadDataAttachment<modulation::modulators::AdsrStorage> attachment_t;
@@ -85,6 +87,13 @@ struct AdsrPane : sst::jucegui::components::NamedPanel, HasEditor
     size_t index{0};
     bool forZone{true};
     AdsrPane(SCXTEditor *, int index, bool forZone);
+    ~AdsrPane();
+
+    // three lines above delay, shown while the zone's group customizes its triggers
+    std::unique_ptr<EnvelopeTriggerLines> triggerLines;
+    bool customTriggers{false};
+    int32_t playModeTriggers{modulation::modulators::AdsrStorage::TRIGGER_ON_ALL};
+    void setTriggerContext(bool customized, int32_t playModeDefault);
 
     void resized() override;
 

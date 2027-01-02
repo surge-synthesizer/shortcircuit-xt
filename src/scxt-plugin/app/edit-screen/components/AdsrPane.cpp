@@ -37,6 +37,147 @@ namespace scxt::ui::app::edit_screen
 namespace cmsg = scxt::messaging::client;
 namespace comp = sst::jucegui::components;
 
+using adsr_t = modulation::modulators::AdsrStorage;
+
+// placeholder until the trigger glyph is designed
+struct EnvelopeTriggerLines : juce::Component
+{
+    struct Condition : sst::jucegui::data::Discrete
+    {
+        AdsrPane &pane;
+        int32_t bit;
+        std::string label;
+        Condition(AdsrPane &p, int32_t b, const std::string &l) : pane(p), bit(b), label(l) {}
+
+        int32_t current() const
+        {
+            return pane.adsrView.triggerOn < 0 ? pane.playModeTriggers : pane.adsrView.triggerOn;
+        }
+        // an amp eg always starts with its voice
+        bool isLocked() const { return pane.index == 0 && bit == adsr_t::TRIGGER_ON_NEW_VOICE; }
+
+        std::string getLabel() const override { return label; }
+        std::string getValueAsStringFor(int i) const override { return i ? "On" : "Off"; }
+        int getValue() const override { return isLocked() || (current() & bit) ? 1 : 0; }
+        int getDefaultValue() const override
+        {
+            return isLocked() || (pane.playModeTriggers & bit) ? 1 : 0;
+        }
+        void setValueFromGUI(const int &v) override
+        {
+            if (isLocked() || v == getValue())
+                return;
+            sendTriggers(v ? (current() | bit) : (current() & ~bit));
+        }
+        void sendTriggers(int32_t t)
+        {
+            pane.adsrView.triggerOn = t;
+            auto eg = pane.index == 0 ? (size_t)0 : pane.displayedTabIndex + 1;
+            connectors::updateSingleValue<cmsg::UpdateZoneOrGroupEGInt32Value>(
+                pane.adsrView, pane.adsrView.triggerOn, &pane, pane.forZone, eg);
+        }
+        void setValueFromModel(const int &) override {}
+    };
+
+    struct Line : comp::ToggleButton
+    {
+        void paint(juce::Graphics &g) override
+        {
+            auto on = data && data->getValue();
+            auto col = getColour(on ? (isHovered ? Styles::value_hover : Styles::value)
+                                    : (isHovered ? Styles::labelcolor_hover : Styles::labelcolor));
+            if (!on)
+                col = col.withMultipliedAlpha(0.35f);
+            if (!isEnabled())
+                col = col.withMultipliedAlpha(0.5f);
+            g.setColour(col);
+            g.fillRoundedRectangle(
+                getLocalBounds().toFloat().withSizeKeepingCentre(getWidth() - 4.f, 2.f), 0.5f);
+        }
+    };
+
+    AdsrPane &pane;
+    std::array<std::unique_ptr<Condition>, 3> conditions;
+    std::array<std::unique_ptr<Line>, 3> lines;
+
+    explicit EnvelopeTriggerLines(AdsrPane &p) : pane(p)
+    {
+        conditions[0] =
+            std::make_unique<Condition>(p, adsr_t::TRIGGER_ON_NEW_VOICE, "Trigger on New Voice");
+        conditions[1] = std::make_unique<Condition>(p, adsr_t::TRIGGER_ON_MOVE, "Trigger on Move");
+        conditions[2] =
+            std::make_unique<Condition>(p, adsr_t::TRIGGER_IN_RELEASE, "Trigger in Release");
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            lines[i] = std::make_unique<Line>();
+            p.setupFloatWidget(lines[i].get(), conditions[i]);
+            lines[i]->setSource(conditions[i].get());
+            lines[i]->usesPopupMenu = true;
+            lines[i]->onPopupMenu = [this](const auto &) { showMenu(); };
+            addAndMakeVisible(*lines[i]);
+        }
+    }
+    void showMenu()
+    {
+        pane.editor->hideTooltip();
+
+        auto p = juce::PopupMenu();
+        p.addSectionHeader("Envelope Triggers");
+        p.addSeparator();
+        for (size_t i = 0; i < lines.size(); ++i)
+        {
+            auto &c = *conditions[i];
+            p.addItem(c.getLabel(), !c.isLocked(), c.getValue() != 0,
+                      [i, w = juce::Component::SafePointer(this)]() {
+                          if (!w)
+                              return;
+                          auto &cond = *w->conditions[i];
+                          w->editFromMenu([&cond]() { cond.setValueFromGUI(!cond.getValue()); });
+                      });
+        }
+        p.addSeparator();
+        p.addItem("Set to Play Mode Default", pane.adsrView.triggerOn >= 0, false,
+                  [w = juce::Component::SafePointer(this)]() {
+                      if (!w)
+                          return;
+                      auto &cond = *w->conditions[0];
+                      w->editFromMenu(
+                          [&cond]() { cond.sendTriggers(adsr_t::TRIGGER_FOLLOWS_PLAY_MODE); });
+                  });
+        p.showMenuAsync(pane.editor->defaultPopupMenuOptions());
+    }
+    // one undo entry, as a click on a line makes
+    template <typename F> void editFromMenu(F edit)
+    {
+        lines[0]->onBeginEdit();
+        edit();
+        lines[0]->onEndEdit();
+        repaint();
+    }
+    void resized() override
+    {
+        auto lineHeight = getHeight() / (int)lines.size();
+        for (size_t i = 0; i < lines.size(); ++i)
+            lines[i]->setBounds(0, (int)i * lineHeight, getWidth(), lineHeight);
+    }
+    void enablementChanged() override
+    {
+        for (auto &l : lines)
+            l->setEnabled(isEnabled());
+    }
+};
+
+AdsrPane::~AdsrPane() = default;
+
+void AdsrPane::setTriggerContext(bool customized, int32_t playModeDefault)
+{
+    customTriggers = customized;
+    playModeTriggers = playModeDefault;
+    if (triggerLines)
+        triggerLines->setVisible(customTriggers);
+    repaint();
+}
+
 AdsrPane::AdsrPane(SCXTEditor *e, int idx, bool fz)
     : sst::jucegui::components::NamedPanel(idx == 0 ? "AMP EG" : "EG 2"), HasEditor(e), index(idx),
       forZone(fz)
@@ -102,6 +243,9 @@ void AdsrPane::setControlsActive(bool b)
     for (const auto &sl : knobs.members)
         if (sl)
             sl->setEnabled(b);
+
+    if (triggerLines)
+        triggerLines->setEnabled(b);
 }
 
 void AdsrPane::tabChanged(int newIndex, bool updateState)
@@ -161,6 +305,13 @@ void AdsrPane::rebuildPanelComponents(int useIdx)
     makeLabel(labels.D, "D");
     makeLabel(labels.S, "S");
     makeLabel(labels.R, "R");
+
+    if (forZone)
+    {
+        triggerLines = std::make_unique<EnvelopeTriggerLines>(*this);
+        getContentAreaComponent()->addChildComponent(*triggerLines);
+        triggerLines->setVisible(customTriggers);
+    }
 
     if (!forZone)
     {
@@ -265,6 +416,8 @@ void AdsrPane::resized()
 
     sliders.dly->setBounds(x, y, w, h);
     labels.dly->setBounds(x, y + h, w, lh);
+    if (triggerLines)
+        triggerLines->setBounds(x + (w - kh) * 0.5, y - lh, kh, 18);
     x += w;
 
     sliders.A->setBounds(x, y, w, h);

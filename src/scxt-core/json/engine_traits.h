@@ -597,6 +597,7 @@ SC_STREAMDEF(scxt::engine::Group::GroupOutputInfo, SC_FROM({
                       {"np", t.notePriority},
                       {"excg", t.exclusiveGroup}};
                  addUnlessDefault<val_t>(v, "soloed", false, t.soloed);
+                 addUnlessDefault<val_t>(v, "cet", false, t.customEnvTriggers);
              }),
              SC_TO({
                  findIf(v, "amplitude", result.amplitude);
@@ -657,6 +658,7 @@ SC_STREAMDEF(scxt::engine::Group::GroupOutputInfo, SC_FROM({
                  findOrSet(v, "pm", engine::Group::PlayMode::POLY, result.playMode);
                  findOrSet(v, "np", engine::Group::NotePriority::LATEST, result.notePriority);
                  findOrSet(v, "excg", 0, result.exclusiveGroup);
+                 findOrSet(v, "cet", false, result.customEnvTriggers);
 
                  if (SC_UNSTREAMING_FROM_PRIOR_TO(0x2026'03'08))
                  {

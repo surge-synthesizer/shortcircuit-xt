@@ -60,6 +60,42 @@ CLIENT_TO_SERIAL_CONSTRAINED(
                 eng.getSelectionManager()->sendDisplayDataForLeadSelection(std::get<0>(payload));
         }));
 
+CLIENT_TO_SERIAL_CONSTRAINED(
+    UpdateZoneOrGroupEGInt32Value, c2s_update_zone_or_group_eg_int32_t_value,
+    detail::indexedZoneOrGroupDiffMsg_t<int32_t>, modulation::modulators::AdsrStorage,
+    detail::updateZoneOrGroupIndexedMemberValue<undo::ZoneEgSpec, undo::GroupEgSpec>(
+        &engine::Zone::egStorage, &engine::Group::gegStorage, payload, engine, cont));
+
+// for the lead zone's group: are triggers customized, and what does its play mode do otherwise
+using envelopeTriggerContext_t = std::pair<bool, int32_t>;
+SERIAL_TO_CLIENT(EnvelopeTriggerContextUpdated, s2c_update_envelope_trigger_context,
+                 envelopeTriggerContext_t, onEnvelopeTriggerContext);
+
+// every zone in the selected groups, selected or not
+inline void doResetEnvelopeTriggers(engine::Engine &engine, MessageController &cont)
+{
+    std::vector<selection::SelectionManager::ZoneAddress> zones;
+    for (const auto &ga : engine.getSelectionManager()->currentlySelectedGroups())
+    {
+        const auto &grp = engine.getPatch()->getPart(ga.part)->getGroup(ga.group);
+        for (int z = 0; z < (int)grp->getZones().size(); ++z)
+            zones.emplace_back(ga.part, ga.group, z);
+    }
+    if (zones.empty())
+        return;
+
+    undo::pushPayloadUndoFor<undo::ZoneEgTriggersSpec>(engine, zones);
+    cont.scheduleAudioThreadCallback(
+        [zones](auto &eng) {
+            for (const auto &a : zones)
+                for (auto &eg : undo::zoneAt(eng, a).egStorage)
+                    eg.triggerOn = modulation::modulators::AdsrStorage::TRIGGER_FOLLOWS_PLAY_MODE;
+        },
+        [](const auto &eng) { eng.getSelectionManager()->sendDisplayDataForLeadSelection(true); });
+}
+CLIENT_TO_SERIAL(ResetEnvelopeTriggers, c2s_reset_envelope_triggers, bool,
+                 doResetEnvelopeTriggers(engine, cont));
+
 using fullAdsrStoragePayload_t = std::tuple<bool, int, modulation::modulators::AdsrStorage>;
 inline void doFullAdsrStorageUpdateForGroupsOrZones(const fullAdsrStoragePayload_t &payload,
                                                     engine::Engine &engine,
