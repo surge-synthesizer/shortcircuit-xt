@@ -394,6 +394,22 @@ void GroupSettingsCard::showPolyModeMenu()
                   });
     }
 
+    p.addSeparator();
+    auto canCustomize = info.playMode != playMode_t::POLY;
+    p.addItem("Custom Envelopes", canCustomize, info.customEnvTriggers,
+              [w = juce::Component::SafePointer(this)]() {
+                  if (!w)
+                      return;
+                  w->info.customEnvTriggers = !w->info.customEnvTriggers;
+                  w->rebuildFromInfo();
+                  w->sendSingleToSerialization<boolMsg_t>(w->info, w->info.customEnvTriggers);
+              });
+    p.addItem("Reset All Envelopes to Default", canCustomize && info.customEnvTriggers, false,
+              [w = juce::Component::SafePointer(this)]() {
+                  if (w)
+                      w->sendToSerialization(messaging::client::ResetEnvelopeTriggers(true));
+              });
+
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
 

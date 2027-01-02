@@ -692,6 +692,7 @@ void SelectionManager::sendDisplayDataForZonesBasedOnLead(int p, int g, int z)
                               cms::SampleSelectedZoneView::s2c_payload_t{true, zp->variantData},
                               *(engine.getMessageController()));
 
+    sendEnvelopeTriggerContext();
     for (auto i = 0U; i < scxt::egsPerZone; ++i)
     {
         serializationSendToClient(
@@ -741,6 +742,19 @@ void SelectionManager::sendDisplayDataForZonesBasedOnLead(int p, int g, int z)
                               *(engine.getMessageController()));
 }
 
+void SelectionManager::sendEnvelopeTriggerContext()
+{
+    auto lz = currentLeadZone(engine);
+    if (!lz.has_value() || !lz->isIn(engine))
+        return;
+    const auto &g = engine.getPatch()->getPart(lz->part)->getGroup(lz->group);
+    serializationSendToClient(
+        cms::s2c_update_envelope_trigger_context,
+        cms::envelopeTriggerContext_t{g->hasCustomEnvTriggers(),
+                                      engine::Group::defaultEnvTriggers(g->outputInfo.playMode)},
+        *(engine.getMessageController()));
+}
+
 void SelectionManager::sendDisplayDataForNoZoneSelected()
 {
     SCLOG_WFUNC_IF(selection, "");
@@ -786,6 +800,7 @@ void SelectionManager::sendDisplayDataForGroupsBasedOnLead(int part, int group)
     serializationSendToClient(cms::s2c_update_group_output_info,
                               cms::groupOutputInfoUpdate_t{true, g->outputInfo},
                               *(engine.getMessageController()));
+    sendEnvelopeTriggerContext();
 
     for (int i = 0; i < scxt::egsPerGroup; ++i)
     {

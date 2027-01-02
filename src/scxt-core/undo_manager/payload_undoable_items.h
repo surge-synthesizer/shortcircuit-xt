@@ -352,6 +352,12 @@ struct ZoneEgSpec : ZoneIndexedMemberSpec<&engine::Zone::egStorage>
     static std::string name() { return "Zone Envelope"; }
 };
 
+// all of a zone's envelopes at once
+struct ZoneEgTriggersSpec : ZoneMemberSpec<&engine::Zone::egStorage>
+{
+    static std::string name() { return "Envelope Triggers"; }
+};
+
 struct GroupEgSpec : GroupIndexedMemberSpec<&engine::Group::gegStorage>
 {
     static std::string name() { return "Group Envelope"; }

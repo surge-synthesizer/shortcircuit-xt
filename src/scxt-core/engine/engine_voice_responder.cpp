@@ -110,6 +110,9 @@ int32_t Engine::VoiceManagerResponder::initializeMultipleVoices(
         const auto &oi = g->outputInfo;
         if (voiceInstructionBuffer[idx].fromPlayingVoice)
         {
+            // a piano restrike also continues from a voice, but on the same key
+            if (engine::Group::isPolyphonic(oi.playMode))
+                return;
             const auto &cd = voiceInstructionBuffer[idx].continuationData;
             if (cd.gated ? oi.glideWhileGated : oi.glideFromRelease)
                 v->startGlideFrom(cd.pitch);
@@ -132,6 +135,33 @@ int32_t Engine::VoiceManagerResponder::initializeMultipleVoices(
             byReleaseTrigger
                 ? v->zone->parentGroup->triggerConditions.releaseCountdownAfter(heldSeconds)
                 : 0.f;
+    };
+
+    // a new voice starts every envelope, so put back the ones this note shouldn't trigger
+    auto continueEnvelopes = [&voiceInstructionBuffer, byReleaseTrigger](voice::Voice *v, int idx) {
+        using adsr_t = modulation::modulators::AdsrStorage;
+        const auto *g = v->zone->parentGroup;
+        if (byReleaseTrigger || !g->hasCustomEnvTriggers())
+            return;
+        const auto &vi = voiceInstructionBuffer[idx];
+        auto event = !vi.fromPlayingVoice        ? adsr_t::TRIGGER_ON_NEW_VOICE
+                     : vi.continuationData.gated ? adsr_t::TRIGGER_ON_MOVE
+                                                 : adsr_t::TRIGGER_IN_RELEASE;
+        for (int i = 0; i < egsPerZone; ++i)
+        {
+            if (g->envTriggersFor(v->zone->egStorage[i], i) & event)
+                continue;
+            if (!vi.fromPlayingVoice)
+            {
+                v->eg[i].immediatelySilence();
+                continue;
+            }
+            const auto &from = vi.continuationData.envelopes[i];
+            if (!from.valid)
+                continue;
+            from.applyTo(v->eg[i]);
+            from.applyTo(v->egOS[i]);
+        }
     };
 
     // the alternates step once per note on rather than once per voice, so zones layered on
@@ -174,6 +204,7 @@ int32_t Engine::VoiceManagerResponder::initializeMultipleVoices(
                 assignAlternate(v);
                 v->attack();
                 glideFromPriorVoice(v, idx);
+                continueEnvelopes(v, idx);
 
                 actualCreated++;
             }
@@ -212,6 +243,7 @@ int32_t Engine::VoiceManagerResponder::initializeMultipleVoices(
                     assignAlternate(v);
                     v->attack();
                     glideFromPriorVoice(v, idx);
+                    continueEnvelopes(v, idx);
 
                     actualCreated++;
                 }
@@ -372,6 +404,9 @@ Engine::VoiceManagerResponder::getContinuationData(voice::Voice *v)
     if (v->isVoicePlaying)
     {
         cd.pitch = v->calculateVoicePitch();
+        for (int i = 0; i < egsPerZone; ++i)
+            if (i == 0 || v->egsActive[i])
+                cd.envelopes[i].takeFrom(v->eg[i]);
     }
     else
     {
@@ -449,45 +484,67 @@ void Engine::VoiceManagerResponder::retuneVoiceToKey(VMConfig::voice_t *v, uint1
     v->calculateVoicePitch();
 }
 
+/*
+ * The parked voice's generators have stopped, so unlike a releasing voice it needs its samples
+ * rewound. Modulators are deliberately left running - see Voice::isParked. The generator init
+ * reads the voice pitch, so it has to follow the key update.
+ */
+void Engine::VoiceManagerResponder::unparkVoice(VMConfig::voice_t *v)
+{
+    SCLOG_IF(voiceResponder, "unparking voice " << v << " to " << (int)v->key);
+
+    v->isParked = false;
+    v->firstSamplePlayback = true;
+    if (v->zone->getNumSampleLoaded() > 0)
+    {
+        v->setSampleIndex(v->zone->advanceVariantIndex());
+    }
+    v->initializeGenerator();
+}
+
 void Engine::VoiceManagerResponder::moveVoice(VMConfig::voice_t *v, uint16_t port, uint16_t channel,
                                               uint16_t key, float vel)
 {
-    retuneVoiceToKey(v, channel, key, v->zone->parentGroup->outputInfo.glideWhileGated);
+    using adsr_t = modulation::modulators::AdsrStorage;
+    const auto *g = v->zone->parentGroup;
+    retuneVoiceToKey(v, channel, key, g->outputInfo.glideWhileGated);
+
+    for (int i = 0; i < egsPerZone; ++i)
+    {
+        if ((i > 0 && !v->egsActive[i]) ||
+            !(g->envTriggersFor(v->zone->egStorage[i], i) & adsr_t::TRIGGER_ON_MOVE))
+            continue;
+        const auto &egp = v->endpoints->egTarget[i];
+        v->eg[i].attackFromWithDelay(v->eg[i].outBlock0, *egp.dlyP, *egp.aP);
+        if (i == 0)
+        {
+            v->aegOS.attackFromWithDelay(v->aegOS.outBlock0, *egp.dlyP, *egp.aP);
+            if (v->isParked)
+                unparkVoice(v);
+        }
+    }
 }
 
 void Engine::VoiceManagerResponder::moveAndRetriggerVoice(VMConfig::voice_t *v, uint16_t port,
                                                           uint16_t channel, uint16_t key, float vel)
 {
+    using adsr_t = modulation::modulators::AdsrStorage;
+    const auto *g = v->zone->parentGroup;
     // the voice manager only retriggers a released voice
-    retuneVoiceToKey(v, channel, key, v->zone->parentGroup->outputInfo.glideFromRelease);
+    retuneVoiceToKey(v, channel, key, g->outputInfo.glideFromRelease);
     v->setIsGated(true);
-    // aeg/aegOS are eg[0]/egOS[0], so this re-attacks the amp envelope too
-    for (auto &eg : v->eg)
+    for (int i = 0; i < egsPerZone; ++i)
     {
-        eg.attackFrom(eg.outBlock0);
-    }
-    for (auto &eg : v->egOS)
-    {
-        eg.attackFrom(eg.outBlock0);
+        // a parked voice has no release to carry on with, so its amp eg always starts
+        auto revives = i == 0 && v->isParked;
+        if (!revives && !(g->envTriggersFor(v->zone->egStorage[i], i) & adsr_t::TRIGGER_IN_RELEASE))
+            continue;
+        v->eg[i].attackFrom(v->eg[i].outBlock0);
+        v->egOS[i].attackFrom(v->egOS[i].outBlock0);
     }
 
     if (v->isParked)
-    {
-        /*
-         * The parked voice's generators have stopped, so unlike a releasing voice it needs its
-         * samples rewound. Modulators are deliberately left running - see Voice::isParked. The
-         * generator init reads the voice pitch, so it has to follow the key update above.
-         */
-        SCLOG_IF(voiceResponder, "unparking voice " << v << " to " << (int)key);
-
-        v->isParked = false;
-        v->firstSamplePlayback = true;
-        if (v->zone->getNumSampleLoaded() > 0)
-        {
-            v->setSampleIndex(v->zone->advanceVariantIndex());
-        }
-        v->initializeGenerator();
-    }
+        unparkVoice(v);
 }
 
 void Engine::MonoVoiceManagerResponder::setMIDIPitchBend(int16_t channel, int16_t pb14bit)

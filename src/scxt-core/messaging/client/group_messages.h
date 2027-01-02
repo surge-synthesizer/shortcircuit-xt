@@ -46,6 +46,12 @@ SERIAL_TO_CLIENT(GroupOutputInfoUpdated, s2c_update_group_output_info, groupOutp
 SERIAL_TO_CLIENT(SendGroupTriggerConditions, s2c_send_group_trigger_conditions,
                  scxt::engine::GroupTriggerConditions, onGroupTriggerConditions)
 
+// play mode and the customize switch both change what the zone envelope panes show
+inline void sendTriggerContext(const engine::Engine &e)
+{
+    e.getSelectionManager()->sendEnvelopeTriggerContext();
+}
+
 /*
  * Every output info edit is a field named by its offset, so it reaches the whole group selection
  * and pays whatever side effect that field owes. The menus in the group settings pane send these
@@ -66,14 +72,14 @@ CLIENT_TO_SERIAL_CONSTRAINED(UpdateGroupOutputInt16TValue, c2s_update_group_outp
 CLIENT_TO_SERIAL_CONSTRAINED(UpdateGroupOutputInt32TValue, c2s_update_group_output_int32_t_value,
                              detail::diffMsg_t<int32_t>, engine::Group::GroupOutputInfo,
                              detail::updateGroupMemberValue<undo::GroupOutputInfoSpec>(
-                                 &engine::Group::outputInfo, payload, engine, cont, nullptr,
-                                 &engine::Group::outputInfoFieldEdited));
+                                 &engine::Group::outputInfo, payload, engine, cont,
+                                 sendTriggerContext, &engine::Group::outputInfoFieldEdited));
 
 CLIENT_TO_SERIAL_CONSTRAINED(UpdateGroupOutputBoolValue, c2s_update_group_output_bool_value,
                              detail::diffMsg_t<bool>, engine::Group::GroupOutputInfo,
                              detail::updateGroupMemberValue<undo::GroupOutputInfoSpec>(
-                                 &engine::Group::outputInfo, payload, engine, cont, nullptr,
-                                 &engine::Group::outputInfoFieldEdited));
+                                 &engine::Group::outputInfo, payload, engine, cont,
+                                 sendTriggerContext, &engine::Group::outputInfoFieldEdited));
 
 /*
  * Which parts of a trigger payload the user actually touched. The client edits a copy of the

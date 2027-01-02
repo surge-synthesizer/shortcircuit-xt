@@ -221,6 +221,8 @@ struct SelectionManager
     void sendDisplayDataForZonesBasedOnLead(int part, int group, int zone);
     void sendDisplayDataForNoZoneSelected();
     void sendDisplayDataForGroupsBasedOnLead(int part, int group);
+    // the lead group need not be the lead zone's, so the zone envelopes get their own
+    void sendEnvelopeTriggerContext();
     void sendDisplayDataForNoGroupSelected();
     // Re-send display data (and so reconfigure mod matrix metadata) for the lead zone or group.
     void sendDisplayDataForLeadSelection(bool forZone);

@@ -108,6 +108,14 @@ void SCXTEditorReceiver::onGroupOrZoneEnvelopeUpdated(
     }
 }
 
+void SCXTEditorReceiver::onEnvelopeTriggerContext(
+    const scxt::messaging::client::envelopeTriggerContext_t &p)
+{
+    for (auto &eg : editor.editScreen->getZoneElements()->eg)
+        if (eg)
+            eg->setTriggerContext(p.first, p.second);
+}
+
 void SCXTEditorReceiver::onMappingUpdated(
     const scxt::messaging::client::mappingSelectedZoneViewResposne_t &payload)
 {

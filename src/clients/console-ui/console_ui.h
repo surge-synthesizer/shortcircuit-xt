@@ -230,6 +230,11 @@ struct ConsoleUI
         const scxt::messaging::client::gzMiscStorageUpdate_t &) ON_STUB;
     void onGroupOrZoneAudioModStorageUpdated(
         const scxt::messaging::client::gzAudioModStorageUpdate_t &) ON_STUB;
+    scxt::messaging::client::envelopeTriggerContext_t envelopeTriggerContext{false, 0};
+    void onEnvelopeTriggerContext(const scxt::messaging::client::envelopeTriggerContext_t &c)
+    {
+        envelopeTriggerContext = c;
+    }
     void onZoneOutputInfoUpdated(const scxt::messaging::client::zoneOutputInfoUpdate_t &p) ON_STUB;
     void
     onGroupOutputInfoUpdated(const scxt::messaging::client::groupOutputInfoUpdate_t &p) ON_STUB;

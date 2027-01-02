@@ -84,6 +84,8 @@ enum ClientToSerializationMessagesIds
 
     c2s_update_zone_or_group_eg_float_value,
     c2s_update_zone_or_group_eg_bool_value,
+    c2s_update_zone_or_group_eg_int32_t_value,
+    c2s_reset_envelope_triggers,
     c2s_update_zone_or_group_modstorage_float_value,
     c2s_update_zone_or_group_modstorage_bool_value,
     c2s_update_zone_or_group_modstorage_int16_t_value,
@@ -288,6 +290,7 @@ enum SerializationToClientMessageIds
     s2c_update_group_or_zone_audiomod_storage,
     s2c_update_zone_output_info,
     s2c_update_group_output_info,
+    s2c_update_envelope_trigger_context,
 
     s2c_send_clipboard_type,
 
