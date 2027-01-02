@@ -60,6 +60,7 @@ Browser::Browser(BrowserDB &db, const infrastructure::DefaultsProvider &dp, cons
     patchIODirectory = create("Patches");
     themeDirectory = create("Themes");
     modulatorPresetDirectory = create("Modulator Presets");
+    envelopePresetDirectory = create("Envelope Presets");
     fxPresetDirectory = create("FX Presets");
 }
 

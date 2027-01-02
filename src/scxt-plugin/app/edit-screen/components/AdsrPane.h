@@ -38,6 +38,7 @@
 #include "sst/jucegui/components/ToggleButton.h"
 #include "sst/jucegui/data/Continuous.h"
 #include "app/HasEditor.h"
+#include "browser/modulator_presets.h"
 #include "connectors/PayloadDataAttachment.h"
 
 #include "messaging/messaging.h"
@@ -106,6 +107,8 @@ struct AdsrPane : sst::jucegui::components::NamedPanel, HasEditor
     // the sustain slider's meaning and, for the zone AEG, the panel title both follow gateMode
     void updateForGateMode();
     void setGateMode(modulation::modulators::AdsrStorage::GateMode);
+    void sendWholeEnvelope();
+    browser::modulator_presets::Result applyPreset(const std::string &content);
 
     void rebuildPanelComponents(int newIndex);
 

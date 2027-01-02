@@ -29,6 +29,7 @@
 #include "app/SCXTEditor.h"
 #include "messaging/client/group_or_zone_messages.h"
 #include "app/edit-screen/EditScreen.h"
+#include "app/shared/ModulatorPresetFiles.h"
 #include "sst/jucegui/components/Label.h"
 #include "sst/jucegui/components/ToggleButton.h"
 
@@ -394,6 +395,19 @@ void AdsrPane::updateForGateMode()
 void AdsrPane::setGateMode(modulation::modulators::AdsrStorage::GateMode gm)
 {
     adsrView.gateMode = gm;
+    sendWholeEnvelope();
+}
+
+browser::modulator_presets::Result AdsrPane::applyPreset(const std::string &content)
+{
+    auto res = browser::modulator_presets::load(content, adsrView, forZone);
+    if (res.ok())
+        sendWholeEnvelope();
+    return res;
+}
+
+void AdsrPane::sendWholeEnvelope()
+{
     updateForGateMode();
     repaint();
     sendToSerialization(cmsg::UpdateFullAdsrStorageForGroupsOrZones(
@@ -484,6 +498,14 @@ void AdsrPane::showHamburgerMenu()
                       w->repaint();
                   });
     }
+
+    p.addSeparator();
+    shared::addModulatorPresetItems(
+        this, p,
+        {editor->browser.envelopePresetDirectory, browser::modulator_presets::envelopeExtension,
+         "Envelope", [this]() { return browser::modulator_presets::save(adsrView); },
+         [this](const auto &content) { return applyPreset(content); }},
+        active);
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }

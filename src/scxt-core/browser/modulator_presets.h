@@ -35,13 +35,13 @@
 #include "modulation/modulator_storage.h"
 
 /*
- * Presets for the zone and group LFOs. A preset is one LFO as a patch streams it, with the
- * stream version it was saved at.
+ * Presets for the zone and group LFOs (.scmod) and envelopes (.scenv). A preset is one of them
+ * as a patch streams it, with the stream version it was saved at.
  */
 namespace scxt::browser::modulator_presets
 {
-static constexpr const char *extension{".scmod"};
-static constexpr const char *wildcard{"*.scmod"};
+static constexpr const char *lfoExtension{".scmod"};
+static constexpr const char *envelopeExtension{".scenv"};
 
 struct Result
 {
@@ -50,9 +50,12 @@ struct Result
 };
 
 std::string save(const modulation::ModulatorStorage &);
+std::string save(const modulation::modulators::AdsrStorage &);
 
 // the modulator is untouched unless the load succeeds
 Result load(const std::string &content, modulation::ModulatorStorage &into);
+// which notes trigger the envelope belongs to where it sits, so that stays as it was
+Result load(const std::string &content, modulation::modulators::AdsrStorage &into, bool forZone);
 
 struct Folder
 {
@@ -61,8 +64,8 @@ struct Folder
     std::vector<Folder> folders;
     bool empty() const { return presets.empty() && folders.empty(); }
 };
-// every preset below root, leaving out folders with none
-Folder userPresets(const fs::path &root);
+// every preset with this extension below root, leaving out folders with none
+Folder userPresets(const fs::path &root, const std::string &extension);
 } // namespace scxt::browser::modulator_presets
 
 #endif // SCXT_SRC_SCXT_CORE_BROWSER_MODULATOR_PRESETS_H

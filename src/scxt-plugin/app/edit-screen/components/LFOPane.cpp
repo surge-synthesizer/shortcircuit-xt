@@ -52,7 +52,7 @@
 #include "app/shared/UIHelpers.h"
 #include "sst/jucegui/components/TextPushButton.h"
 
-#include "browser/modulator_presets.h"
+#include "app/shared/ModulatorPresetFiles.h"
 
 #include "json/scxt_traits.h"
 
@@ -1961,29 +1961,12 @@ void LfoPane::showModulatorShapeMenu()
     p.addItem("Envelope", makeInit(modulation::ModulatorStorage::ModulatorShape::LFO_ENV));
     p.addSeparator();
 
-    std::function<juce::PopupMenu(const browser::modulator_presets::Folder &)> presetMenu =
-        [&presetMenu, that = this](const auto &folder) {
-            auto res = juce::PopupMenu();
-            for (const auto &sub : folder.folders)
-                res.addSubMenu(juce::String::fromUTF8(sub.name.c_str()), presetMenu(sub));
-            for (const auto &preset : folder.presets)
-                res.addItem(juce::String::fromUTF8(preset.stem().u8string().c_str()),
-                            [preset, w = juce::Component::SafePointer(that)]() {
-                                if (w)
-                                    w->applyPreset(shared::fsPathToJuceFile(preset));
-                            });
-            return res;
-        };
-    auto user = browser::modulator_presets::userPresets(editor->browser.modulatorPresetDirectory);
-    p.addSubMenu("User Presets", presetMenu(user), !user.empty());
-    p.addItem("Save Preset...", [w = juce::Component::SafePointer(this)]() {
-        if (w)
-            w->doSavePreset();
-    });
-    p.addItem("Load Preset...", [w = juce::Component::SafePointer(this)]() {
-        if (w)
-            w->doLoadPreset();
-    });
+    shared::addModulatorPresetItems(
+        this, p,
+        {editor->browser.modulatorPresetDirectory, browser::modulator_presets::lfoExtension,
+         "Modulator",
+         [this]() { return browser::modulator_presets::save(modulatorStorageData[selectedTab]); },
+         [this](const auto &content) { return applyPreset(content); }});
 
     p.showMenuAsync(editor->defaultPopupMenuOptions());
 }
@@ -1994,51 +1977,16 @@ std::string LfoPane::getShapeMenuLabel()
     return *modulatorShapeA->description.valueToString((float)ms.modulatorShape);
 }
 
-void LfoPane::applyPreset(const juce::File &f)
+browser::modulator_presets::Result LfoPane::applyPreset(const std::string &content)
 {
     auto ms = modulatorStorageData[selectedTab];
-    auto res = browser::modulator_presets::load(f.loadFileAsString().toStdString(), ms);
-    if (!res.ok())
+    auto res = browser::modulator_presets::load(content, ms);
+    if (res.ok())
     {
-        editor->displayError("Load Modulator Preset", res.error);
-        return;
+        modulatorStorageData[selectedTab] = ms;
+        sendToSerialization(cmsg::UpdateFullModStorageForGroupsOrZones({forZone, selectedTab, ms}));
     }
-    modulatorStorageData[selectedTab] = ms;
-    sendToSerialization(cmsg::UpdateFullModStorageForGroupsOrZones({forZone, selectedTab, ms}));
-}
-
-void LfoPane::doLoadPreset()
-{
-    fileChooser = std::make_unique<juce::FileChooser>(
-        "Load Modulator Preset", shared::fsPathToJuceFile(editor->browser.modulatorPresetDirectory),
-        browser::modulator_presets::wildcard);
-    fileChooser->launchAsync(juce::FileBrowserComponent::canSelectFiles |
-                                 juce::FileBrowserComponent::openMode,
-                             [w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-                                 auto result = c.getResults();
-                                 if (w && result.size() == 1)
-                                     w->applyPreset(result[0]);
-                             });
-}
-
-void LfoPane::doSavePreset()
-{
-    // the tab or selection can change while the dialog is up
-    auto content = browser::modulator_presets::save(modulatorStorageData[selectedTab]);
-    fileChooser = std::make_unique<juce::FileChooser>(
-        "Save Modulator Preset", shared::fsPathToJuceFile(editor->browser.modulatorPresetDirectory),
-        browser::modulator_presets::wildcard);
-    fileChooser->launchAsync(
-        juce::FileBrowserComponent::canSelectFiles | juce::FileBrowserComponent::saveMode |
-            juce::FileBrowserComponent::warnAboutOverwriting,
-        [content, w = juce::Component::SafePointer(this)](const juce::FileChooser &c) {
-            auto result = c.getResults();
-            if (!w || result.size() != 1)
-                return;
-            auto f = shared::guaranteeExtension(result[0], browser::modulator_presets::wildcard);
-            if (!f.replaceWithText(content))
-                w->editor->displayError("Save Modulator Preset", "Unable to save file");
-        });
+    return res;
 }
 
 } // namespace scxt::ui::app::edit_screen

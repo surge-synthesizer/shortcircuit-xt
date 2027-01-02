@@ -38,6 +38,7 @@
 #include "sst/jucegui/components/Label.h"
 
 #include "app/HasEditor.h"
+#include "browser/modulator_presets.h"
 #include "connectors/PayloadDataAttachment.h"
 #include "modulation/modulators/steplfo.h"
 #include "engine/zone.h"
@@ -117,17 +118,13 @@ struct LfoPane : sst::jucegui::components::NamedPanel, app::HasEditor
     std::unique_ptr<boolAttachment_t> tempoSyncA;
     template <typename T> void setAttachmentAsTemposync(T &t);
 
-    void doSavePreset();
-    void doLoadPreset();
-
-    void applyPreset(const juce::File &);
+    browser::modulator_presets::Result applyPreset(const std::string &content);
 
     void setTabsForGLFO();
 
     std::array<modulation::ModulatorStorage, engine::lfosPerZone> modulatorStorageData;
     modulation::MiscSourceStorage miscStorageData;
     modulation::AudioSourceStorage envFollowerStorageData;
-    std::unique_ptr<juce::FileChooser> fileChooser;
 };
 } // namespace scxt::ui::app::edit_screen
 

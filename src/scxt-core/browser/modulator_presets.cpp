@@ -47,12 +47,14 @@
 namespace scxt::browser::modulator_presets
 {
 using json::scxt_value;
-using storage_t = modulation::ModulatorStorage;
+using lfo_t = modulation::ModulatorStorage;
+using adsr_t = modulation::modulators::AdsrStorage;
 
 namespace
 {
-static constexpr uint64_t envelopeVersion{1};
-static constexpr const char *envelopeKey{"modulatorStreamVersion"};
+static constexpr uint64_t formatVersion{1};
+static constexpr const char *lfoKey{"modulatorStreamVersion"};
+static constexpr const char *adsrKey{"envelopeStreamVersion"};
 static constexpr const char *engineKey{"engineStreamVersion"};
 static constexpr int maxFolderDepth{8};
 
@@ -63,24 +65,42 @@ struct PresetError : std::runtime_error
     using std::runtime_error::runtime_error;
 };
 
-storage_t read(const std::string &content)
+struct Parsed
+{
+    scxt_value storage;
+    uint64_t version{0};
+};
+
+Parsed parse(const std::string &content, const char *key, const std::string &kind)
 {
     tao::json::events::transformer<tao::json::events::to_basic_value<json::scxt_traits>> consumer;
     tao::json::events::from_string(consumer, content);
     auto v = std::move(consumer.value);
 
+    auto notOne = "This is not a Shortcircuit XT " + kind + " preset";
     if (!v.is_array() || v.get_array().size() != 2 || !v.get_array()[0].is_object() ||
         !v.get_array()[1].is_object())
-        throw PresetError("This is not a Shortcircuit XT modulator preset");
+        throw PresetError(notOne);
 
     versions_t versions;
     v.get_array()[0].to(versions);
-    if (versions[envelopeKey] == 0 || versions[engineKey] == 0)
-        throw PresetError("This is not a Shortcircuit XT modulator preset");
-    if (versions[envelopeKey] > envelopeVersion || versions[engineKey] > currentStreamingVersion)
+    if (versions[key] == 0 || versions[engineKey] == 0)
+        throw PresetError(notOne);
+    if (versions[key] > formatVersion || versions[engineKey] > currentStreamingVersion)
         throw PresetError("This preset was saved by a newer version of Shortcircuit XT");
+    return {v.get_array()[1], versions[engineKey]};
+}
 
-    const auto &mod = v.get_array()[1];
+std::string write(const char *key, const scxt_value &storage)
+{
+    versions_t versions{{key, formatVersion}, {engineKey, currentStreamingVersion}};
+    return tao::json::to_string(scxt_value(std::tuple<versions_t, scxt_value>{versions, storage}),
+                                2);
+}
+
+lfo_t readLfo(const std::string &content)
+{
+    const auto [mod, version] = parse(content, lfoKey, "modulator");
     auto shape = mod.find("modulatorShape");
     if (!shape || !shape->is_object())
         throw PresetError("This preset has no modulator shape");
@@ -89,20 +109,20 @@ storage_t read(const std::string &content)
     if (auto sl = mod.find("stepLfoStorage"); sl && sl->is_object())
     {
         auto data = sl->find("data");
-        if (data && (!data->is_array() ||
-                     data->get_array().size() != storage_t().stepLfoStorage.data.size()))
+        if (data &&
+            (!data->is_array() || data->get_array().size() != lfo_t().stepLfoStorage.data.size()))
             throw PresetError("This preset has the wrong number of steps");
     }
 
-    storage_t res;
+    lfo_t res;
     {
         // older streams are upgraded against the version they were saved at
-        engine::Engine::UnstreamGuard guard(versions[engineKey]);
+        engine::Engine::UnstreamGuard guard(version);
         mod.to(res);
     }
 
     // an unknown shape reads as a step sequence
-    auto shapeName = storage_t::toStringModulatorShape(res.modulatorShape);
+    auto shapeName = lfo_t::toStringModulatorShape(res.modulatorShape);
     const auto &names = shape->get_object();
     if (res.isMSEG() || std::none_of(names.begin(), names.end(), [&shapeName](const auto &n) {
             return n.second.is_string_type() && n.second.template as<std::string>() == shapeName;
@@ -116,12 +136,38 @@ storage_t read(const std::string &content)
     return res;
 }
 
+adsr_t readAdsr(const std::string &content)
+{
+    const auto [env, version] = parse(content, adsrKey, "envelope");
+    engine::Engine::UnstreamGuard guard(version);
+    adsr_t res;
+    env.to(res);
+    return res;
+}
+
+template <typename F> Result guarded(F f)
+{
+    try
+    {
+        f();
+        return {};
+    }
+    catch (const PresetError &e)
+    {
+        return {e.what()};
+    }
+    catch (const std::exception &e)
+    {
+        return {std::string("This preset can't be read: ") + e.what()};
+    }
+}
+
 bool naturalLess(const std::string &a, const std::string &b)
 {
     return strnatcasecmp(a.c_str(), b.c_str()) < 0;
 }
 
-Folder scan(const fs::path &dir, int depth)
+Folder scan(const fs::path &dir, const std::string &extension, int depth)
 {
     Folder res;
     res.name = dir.filename().u8string();
@@ -136,7 +182,7 @@ Folder scan(const fs::path &dir, int depth)
             // a linked folder can lead back to itself
             if (depth >= maxFolderDepth)
                 continue;
-            auto sub = scan(it->path(), depth + 1);
+            auto sub = scan(it->path(), extension, depth + 1);
             if (!sub.empty())
                 res.folders.push_back(std::move(sub));
         }
@@ -154,30 +200,41 @@ Folder scan(const fs::path &dir, int depth)
 }
 } // namespace
 
-std::string save(const storage_t &s)
+std::string save(const lfo_t &s)
 {
     auto c = s;
     c.modulatorConsistent = true;
-    versions_t versions{{envelopeKey, envelopeVersion}, {engineKey, currentStreamingVersion}};
-    return tao::json::to_string(scxt_value(std::tuple<versions_t, storage_t>{versions, c}), 2);
+    return write(lfoKey, c);
 }
 
-Result load(const std::string &content, storage_t &into)
+std::string save(const adsr_t &s)
 {
-    try
-    {
-        into = read(content);
-        return {};
-    }
-    catch (const PresetError &e)
-    {
-        return {e.what()};
-    }
-    catch (const std::exception &e)
-    {
-        return {std::string("This preset can't be read: ") + e.what()};
-    }
+    auto c = s;
+    c.triggerOn = adsr_t::TRIGGER_FOLLOWS_PLAY_MODE;
+    c.gateGroupEGOnAnyPlaying = false;
+    return write(adsrKey, c);
 }
 
-Folder userPresets(const fs::path &root) { return scan(root, 0); }
+Result load(const std::string &content, lfo_t &into)
+{
+    return guarded([&]() { into = readLfo(content); });
+}
+
+Result load(const std::string &content, adsr_t &into, bool forZone)
+{
+    return guarded([&]() {
+        auto res = readAdsr(content);
+        res.triggerOn = into.triggerOn;
+        res.gateGroupEGOnAnyPlaying = into.gateGroupEGOnAnyPlaying;
+        // a group has no sample to follow
+        if (!forZone && res.gateMode == adsr_t::GateMode::SAMPLE_GATED)
+            res.gateMode = adsr_t::GateMode::GATED;
+        into = res;
+    });
+}
+
+Folder userPresets(const fs::path &root, const std::string &extension)
+{
+    return scan(root, extension, 0);
+}
 } // namespace scxt::browser::modulator_presets
